@@ -1,0 +1,58 @@
+# Copia este fichero como config.toml y ajusta la sección [bank].
+# Está preparado para datos reales: Yahoo Finance y series de FRED.
+
+[bank]
+confirmed = false            # Ponlo a true cuando estas cifras sean las reales.
+monthly_amount_eur = 200.0   # PROVISIONAL
+min_spend_eur = 0.0          # Gasto mínimo que exige el banco. PROVISIONAL
+max_orders_per_month = 1
+fee_fixed_eur = 2.0          # PROVISIONAL
+fee_pct = 0.002              # PROVISIONAL
+fee_min_eur = 2.0            # PROVISIONAL
+slippage_bps = 25.0
+
+[rules]
+benchmark_ticker = "IWDA.AS"      # iShares Core MSCI World en euros. Debe estar en universo.csv.
+# Tu empresa y su matriz: no se compran aunque estén en el universo.
+excluded_tickers = ["ELE.MC", "ENEL.MI"]
+max_asset_weight = 0.10
+default_sector_cap = 0.30
+caps_floor_eur = 10000.0
+conviction_hurdle = 0.50
+max_cost_pct = 0.02
+cost_aversion = 25.0
+
+[rules.sector_caps]
+Utilities = 0.10              # Tu sueldo ya depende de este sector.
+
+[rules.transaction_tax]       # Por país del emisor. Revísalo cada año.
+ES = 0.002
+FR = 0.004
+IT = 0.001
+GB = 0.005
+
+[fundamentals]
+financial_sectors = ["Financials"]
+
+# Series de FRED. Las que no están en data.market_series se descargan con todas sus añadas.
+[macro]
+growth = [["INDPRO", 1, "yoy"], ["T10Y2Y", 1, "level"], ["UNRATE", -1, "chg6"]]
+inflation = [["CPIAUCSL", 1, "yoy"], ["CP0000EZ19M086NEST", 1, "yoy"]]
+credit = [["BAA10Y", 1, "level"]]
+valuation = []                # FRED no publica el CAPE: este pilar queda vacío.
+
+[sentiment]
+positioning = [["VIXCLS", -1, "level"], ["BAA10Y", -1, "level"]]
+
+[blend]
+fundamentals_weight = 0.70
+model_weight = 0.30
+
+[llm]
+backend = "none"              # none | anthropic | ollama
+model = ""
+
+[data]
+prices_start = "2012-01-01"
+annual_lag_days = 120         # Cuentas anuales visibles como tarde 120 días tras el cierre.
+request_pause_s = 0.5         # Súbelo si Yahoo empieza a rechazar peticiones.
