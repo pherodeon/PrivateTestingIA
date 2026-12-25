@@ -8,3 +8,9 @@ informes/
 datos/
 config.toml
 cartera.csv
+universo.csv
+.env
+logs/
+acceso.json
+*.xls
+*.xlsx

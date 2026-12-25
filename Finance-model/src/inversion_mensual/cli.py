@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
 from . import llm
 from .backtest import evaluate, run_shadows
-from .config import load_config
+from .config import load_config, load_env
 from .data import load_bundle, validate
-from .decision import Portfolio, decide
+from .decision import Decision, Portfolio, decide
 from .ledger import EMOTIONS, Ledger, snapshot_bundle
 from .model import ic_table, model_gate
 from .pipeline import prepare
@@ -42,13 +43,13 @@ def _run_month(bundle, cfg, t, holdings, cash):
     return prepared, decide(ctx, "completo", portfolio, cfg, predictions, gate)
 
 
-def _load_holdings(path: Path, ledger: Ledger) -> dict[str, float]:
+def _load_holdings(path: Path, ledger: Ledger, until: str | None = None) -> dict[str, float]:
     """Cartera inicial en CSV (``ticker,shares``) más lo ejecutado en el registro."""
     holdings: dict[str, float] = {}
     if path.exists():
         frame = pd.read_csv(path)
         holdings = dict(zip(frame["ticker"], frame["shares"].astype(float)))
-    for ticker, shares in ledger.holdings().items():
+    for ticker, shares in ledger.holdings(until).items():
         holdings[ticker] = holdings.get(ticker, 0.0) + shares
     return holdings
 
@@ -91,30 +92,55 @@ def cmd_diario(args: argparse.Namespace) -> None:
     print(f"Diario de {args.mes} registrado.")
 
 
-def cmd_proponer(args: argparse.Namespace) -> None:
-    cfg = load_config(args.config)
-    bundle = load_bundle(args.datos)
-    for warning in validate(bundle):
-        print("Aviso:", warning)
-    t = pd.Timestamp(args.mes) + pd.offsets.MonthEnd(0) if args.mes else _latest_month(bundle)
+@dataclass(frozen=True)
+class ProposalResult:
+    month: str
+    decision: Decision
+    report: Path
+    warnings: list[str]
+
+
+def propose_month(*, config: str | Path | None, datos: str | Path, registro: str | Path,
+                  cartera: str | Path, fotos: str | Path, informes: str | Path,
+                  mes: str | None = None, efectivo: float = 0.0, con_sombras: bool = False,
+                  sin_diario: bool = False) -> ProposalResult:
+    """Decide el mes, lo registra y escribe el informe. Lo usan la consola y la web."""
+    cfg = load_config(config)
+    bundle = load_bundle(datos)
+    warnings = validate(bundle)
+    t = pd.Timestamp(mes) + pd.offsets.MonthEnd(0) if mes else _latest_month(bundle)
     month = _month_key(t)
-    ledger = Ledger(args.registro)
+    if t not in bundle.month_ends():
+        raise SystemExit(f"No hay precios de {month}. Ejecuta antes 'actualizar'.")
+    ledger = Ledger(registro)
     ledger.verify()
-    if not ledger.find("journal", month) and not args.sin_diario:
+    if not ledger.find("journal", month) and not sin_diario:
         raise SystemExit(f"Falta el diario de {month}. Ejecuta primero el comando 'diario'.")
     if ledger.find("proposal", month):
         raise SystemExit(f"Ya existe propuesta para {month}.")
+    backend = llm.get_backend(cfg.llm)  # Un LLM mal configurado debe fallar antes de registrar.
 
-    holdings = _load_holdings(Path(args.cartera), ledger)
-    prepared, decision = _run_month(bundle, cfg, t, holdings, args.efectivo)
-    snapshot = snapshot_bundle(bundle.asof(t), args.fotos, month)
-    ledger.add_proposal(month, decision, snapshot, forced_without_journal=args.sin_diario)
-    text = llm.devils_advocate(decision, llm.get_backend(cfg.llm))
-    shadows = run_shadows(prepared, cfg) if args.con_sombras else None
-    path = render_report(decision, cfg, Path(args.informes) / f"{month}.html", shadows, text)
-    for order in decision.orders:
+    holdings = _load_holdings(Path(cartera), ledger, t.date().isoformat())
+    prepared, decision = _run_month(bundle, cfg, t, holdings, efectivo)
+    # Las sombras no dependen de la propuesta: si fallan, que sea antes de fijarla.
+    shadows = run_shadows(prepared, cfg) if con_sombras else None
+    snapshot = snapshot_bundle(bundle.asof(t), fotos, month)
+    ledger.add_proposal(month, decision, snapshot, forced_without_journal=sin_diario)
+    text = llm.devils_advocate(decision, backend)
+    path = render_report(decision, cfg, Path(informes) / f"{month}.html", shadows, text)
+    return ProposalResult(month, decision, path, warnings)
+
+
+def cmd_proponer(args: argparse.Namespace) -> None:
+    result = propose_month(
+        config=args.config, datos=args.datos, registro=args.registro, cartera=args.cartera,
+        fotos=args.fotos, informes=args.informes, mes=args.mes, efectivo=args.efectivo,
+        con_sombras=args.con_sombras, sin_diario=args.sin_diario)
+    for warning in result.warnings:
+        print("Aviso:", warning)
+    for order in result.decision.orders:
         print(f"Comprar {order.shares} × {order.ticker} ({order.total:.2f} €): {order.reason}")
-    print(f"Informe: {path}")
+    print(f"Informe: {result.report}")
 
 
 def cmd_ejecutar(args: argparse.Namespace) -> None:
@@ -130,6 +156,52 @@ def cmd_verificar(args: argparse.Namespace) -> None:
     ledger = Ledger(args.registro)
     ledger.verify()
     print(json.dumps({"eventos": len(ledger.events()), "estado": "íntegro"}, ensure_ascii=False))
+
+
+def _find_broker_file() -> Path:
+    """El ``Broker*.xlsx`` más reciente de esta carpeta o de Descargas."""
+    folders = [Path.cwd(), Path.home() / "Downloads"]
+    found = [p for f in folders if f.is_dir() for p in f.glob("*.xlsx")
+             if p.name.lower().startswith("broker")]
+    if not found:
+        raise SystemExit("No encuentro ningún Broker*.xlsx aquí ni en Descargas. "
+                         "Arrastra el Excel sobre importar-broker.cmd.")
+    return max(found, key=lambda p: p.stat().st_mtime)
+
+
+def cmd_importar_ing(args: argparse.Namespace) -> None:
+    from . import broker, realdata
+    from .movements import MovementError
+
+    path = Path(args.fichero) if args.fichero else _find_broker_file()
+    ledger = Ledger(args.registro)
+    ledger.verify()
+    try:
+        plan = broker.plan_import(path, broker.read_names(Path(args.valores)), ledger)
+    except (MovementError, OSError) as error:
+        raise SystemExit(f"No se ha importado nada. {error}") from None
+    print(f"Fichero: {path}")
+    print(broker.summary(plan))
+    if plan.new:
+        if not args.si and input("\n¿Guardar estos movimientos? (s/n) ").strip().lower() != "s":
+            raise SystemExit("No se ha guardado nada.")
+        ledger.add_movements(plan.new)
+        print("\nGuardado.")
+    if Path(args.universo).exists():
+        added = realdata.add_to_universe(args.universo, sorted(plan.book.shares()))
+        if added:
+            print(f"Añadidos al universo: {', '.join(added)}. Pulsa «Actualizar datos» en la web.")
+    pending = sorted({m.ticker for _, m in ledger.movements()
+                      if m.type in ("inicial", "alta") and not m.price})
+    if pending:
+        print(f"Falta el coste de {', '.join(pending)}. Indícalo en la web, en Movimientos.")
+
+
+def cmd_web(args: argparse.Namespace) -> None:
+    from .web import serve
+
+    serve(Path(args.carpeta), port=args.puerto, open_browser=not args.sin_navegador,
+          auto_update=not args.sin_auto, network=args.red)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -188,11 +260,30 @@ def build_parser() -> argparse.ArgumentParser:
     verify = sub.add_parser("verificar", help="Comprueba la integridad del registro")
     add_common(verify)
     verify.set_defaults(func=cmd_verificar)
+
+    ing = sub.add_parser("importar-ing", help="Carga el Excel de movimientos del bróker de ING")
+    add_common(ing)
+    ing.add_argument("fichero", nargs="?", help="Por defecto, el Broker*.xlsx más reciente")
+    ing.add_argument("--valores", default="valores_ing.csv")
+    ing.add_argument("--universo", default="universo.csv")
+    ing.add_argument("--si", action="store_true", help="Guarda sin preguntar")
+    ing.set_defaults(func=cmd_importar_ing)
+
+    web = sub.add_parser("web", help="Abre la interfaz web en este ordenador")
+    web.add_argument("--carpeta", default=".", help="Carpeta con config.toml, datos/ y registro/")
+    web.add_argument("--puerto", type=int, default=8765)
+    web.add_argument("--red", action="store_true",
+                     help="Atiende también a la red local, con clave")
+    web.add_argument("--sin-navegador", action="store_true")
+    web.add_argument("--sin-auto", action="store_true",
+                     help="No descarga datos por su cuenta cuando tienen más de una semana")
+    web.set_defaults(func=cmd_web)
     return parser
 
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
+    load_env(Path(getattr(args, "carpeta", ".")) / ".env")
     args.func(args)
 
 

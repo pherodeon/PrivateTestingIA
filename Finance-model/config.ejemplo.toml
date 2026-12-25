@@ -6,9 +6,11 @@ confirmed = false            # Ponlo a true cuando estas cifras sean las reales.
 monthly_amount_eur = 200.0   # PROVISIONAL
 min_spend_eur = 0.0          # Gasto mínimo que exige el banco. PROVISIONAL
 max_orders_per_month = 1
-fee_fixed_eur = 2.0          # PROVISIONAL
-fee_pct = 0.002              # PROVISIONAL
-fee_min_eur = 2.0            # PROVISIONAL
+# Tarifa base del Bróker NARANJA de ING publicada en 2026: 3 € + 0,10 %. No incluye los
+# cánones de bolsa ni el cambio de divisa (0,50 %). Compruébala con tu contrato.
+fee_fixed_eur = 3.0
+fee_pct = 0.001
+fee_min_eur = 3.0
 slippage_bps = 25.0
 
 [rules]

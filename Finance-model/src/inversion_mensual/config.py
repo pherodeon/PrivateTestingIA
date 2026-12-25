@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
@@ -169,3 +170,15 @@ def load_config(path: str | Path | None = None) -> Config:
         return Config()
     with open(path, "rb") as handle:
         return _build(Config, tomllib.load(handle))
+
+
+def load_env(path: str | Path) -> None:
+    """Lee claves de un ``.env`` (``NOMBRE=valor``). El entorno real tiene prioridad."""
+    path = Path(path)
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, separator, value = line.partition("=")
+        value = value.strip().strip("\"'")
+        if separator and value and not name.lstrip().startswith("#"):
+            os.environ.setdefault(name.strip(), value)

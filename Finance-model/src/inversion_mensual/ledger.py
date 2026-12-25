@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, is_dataclass
+import os
+from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import pandas as pd
 
 from .data import DataBundle
 from .decision import Decision
+from .movements import COST_OPTIONAL, Movement, MovementError, compute_book
 
 GENESIS = "0" * 64
 EMOTIONS = ("calma", "miedo", "euforia", "aburrimiento", "duda", "urgencia")
@@ -52,6 +54,8 @@ class Ledger:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         return event
 
     def verify(self) -> None:
@@ -93,7 +97,8 @@ class Ledger:
         })
 
     def add_execution(self, month: str, ticker: str, shares: float, price: float,
-                      fee: float, tax: float = 0.0) -> dict[str, Any]:
+                      fee: float, tax: float = 0.0, date: str | None = None,
+                      note: str = "") -> dict[str, Any]:
         proposal = self.find("proposal", month)
         if proposal is None:
             raise LedgerError(f"No hay propuesta para {month}")
@@ -101,16 +106,69 @@ class Ledger:
         return self._append("execution", month, {
             "ticker": ticker, "shares": shares, "price": price, "fee": fee, "tax": tax,
             "override": ticker not in proposed,
+            "date": date or pd.Timestamp.now(tz="Europe/Madrid").date().isoformat(),
+            "note": note,
         })
 
-    def holdings(self) -> dict[str, float]:
-        """Acciones compradas a través del registro."""
-        shares: dict[str, float] = {}
+    def voided(self) -> set[int]:
+        return {int(e["data"]["target"]) for e in self.events() if e["kind"] == "void"}
+
+    def movements(self, include_voided: bool = False) -> list[tuple[dict[str, Any], Movement]]:
+        """Compras del ciclo mensual y movimientos sueltos, con el evento que los guarda."""
+        voided = self.voided()
+        out = []
         for event in self.events():
-            if event["kind"] == "execution":
-                ticker = event["data"]["ticker"]
-                shares[ticker] = shares.get(ticker, 0.0) + float(event["data"]["shares"])
-        return shares
+            if event["seq"] in voided and not include_voided:
+                continue
+            data = event["data"]
+            if event["kind"] == "movement":
+                out.append((event, Movement(**data)))
+            elif event["kind"] == "execution":
+                # Las ejecuciones antiguas no llevan fecha: vale la del apunte.
+                out.append((event, Movement(
+                    date=data.get("date") or event["recorded_at"][:10], type="compra",
+                    ticker=data["ticker"], shares=float(data["shares"]),
+                    price=float(data["price"]), fee=float(data["fee"]),
+                    tax=float(data.get("tax", 0.0)), note=data.get("note", ""))))
+        return out
+
+    def add_movements(self, new: list[Movement]) -> None:
+        """Añade todos o ninguno: antes comprueba que la cartera resultante es posible."""
+        compute_book([m for _, m in self.movements()] + new)
+        for movement in new:
+            self._append("movement", movement.date[:7], movement.as_dict())
+
+    def add_plan_purchase(self, month: str, movement: Movement) -> dict[str, Any]:
+        """Compra que responde a la propuesta de ``month``."""
+        if movement.type != "compra":
+            raise LedgerError("Solo una compra puede responder a la propuesta del mes")
+        compute_book([m for _, m in self.movements()] + [movement])
+        return self.add_execution(month, movement.ticker, movement.shares, movement.price,
+                                  movement.fee, movement.tax, movement.date, movement.note)
+
+    def void(self, seq: int, reason: str = "") -> dict[str, Any]:
+        """Anula un movimiento sin borrarlo."""
+        current = self.movements()
+        target = next((e for e, _ in current if e["seq"] == seq), None)
+        if target is None:
+            raise LedgerError(f"No hay ningún movimiento vigente con número {seq}")
+        compute_book([m for e, m in current if e["seq"] != seq])
+        return self._append("void", target["month"], {"target": seq, "reason": reason})
+
+    def set_cost(self, seq: int, price: float) -> None:
+        """Completa el coste por acción que faltaba: anula el apunte y lo repite con precio."""
+        old = next((m for e, m in self.movements() if e["seq"] == seq), None)
+        if old is None or old.type not in COST_OPTIONAL or old.price:
+            raise LedgerError("A ese movimiento no le falta el coste")
+        if price <= 0:
+            raise MovementError("El coste por acción debe ser mayor que cero")
+        new = replace(old, price=price, note=old.note.replace(". Falta el coste", ""))
+        self._append("void", old.date[:7], {"target": seq, "reason": "coste completado"})
+        self._append("movement", new.date[:7], new.as_dict())
+
+    def holdings(self, until: str | None = None) -> dict[str, float]:
+        """Acciones en cartera según el registro, hasta ``until`` (AAAA-MM-DD) inclusive."""
+        return compute_book((m for _, m in self.movements()), until).shares()
 
 
 def decision_record(decision: Decision) -> dict[str, Any]:

@@ -303,6 +303,19 @@ def read_universe_spec(path: str | Path) -> pd.DataFrame:
     return spec[SPEC_COLUMNS].reset_index(drop=True)
 
 
+def add_to_universe(path: str | Path, tickers: list[str]) -> list[str]:
+    """Añade al final del CSV los que falten, sin tocar lo demás. Devuelve los añadidos."""
+    path = Path(path)
+    new = [t for t in tickers if t not in set(read_universe_spec(path)["ticker"])]
+    if new:
+        raw = path.read_text(encoding="utf-8-sig")
+        header = next(x for x in raw.splitlines() if x.strip() and not x.startswith("#"))
+        lines = [",".join(t if c.strip() == "ticker" else "" for c in header.split(","))
+                 for t in new]
+        path.write_text("\n".join([raw.rstrip("\r\n"), *lines]) + "\n", encoding="utf-8")
+    return new
+
+
 def _pick(override: Any, value: Any) -> Any:
     return override if isinstance(override, str) and override else value
 

@@ -33,6 +33,62 @@ uv run pytest
 de un minuto. Con `--senal 0` el mercado no tiene ninguna señal: el sistema no debería
 encontrar ventaja.
 
+## Despliegue en Windows
+
+Doble clic en `desplegar.cmd`. Crea el entorno con `uv` a partir de `uv.lock`, copia los ficheros
+de ejemplo que falten, arranca la web en <http://127.0.0.1:8765> y crea un acceso directo en el
+escritorio y otro en el inicio de sesión. No necesita permisos de administrador. Vuelve a
+ejecutarlo tras cada `git pull` o después de cambiar `.env`.
+
+- `desplegar.cmd -SinInicio` no la arranca al iniciar sesión.
+- `desplegar.cmd -Puerto 8790` usa otro puerto.
+- `desplegar.cmd -Desinstalar` la para y quita los accesos directos. Conserva tus datos.
+
+En otro sistema: `uv sync --locked --extra ml` y `uv run inversion-mensual web`.
+
+Por defecto la web solo escucha en este ordenador. Si algo falla, mira `logs/web.log`.
+
+### Entrar desde otros equipos de la red
+
+Doble clic en `desplegar-red.cmd` y acepta el permiso del cortafuegos. La pestaña «Otros equipos»,
+visible solo en este ordenador, muestra la dirección y la clave.
+
+- La regla del cortafuegos solo admite la red local, y solo si Windows la considera privada.
+- La opción se recuerda: `desplegar.cmd` la mantiene. `desplegar.cmd -SoloLocal` la quita y
+  descarta la clave.
+- El tráfico va sin cifrar. No abras el puerto en el router; para entrar desde fuera, usa una VPN.
+
+**Copia de seguridad:** `registro/` y `config.toml` no se suben a git. Cópialos a otro sitio.
+
+## Cargar los movimientos de ING
+
+Descarga de ING el Excel «Movimientos de la Cartera» y arrástralo sobre `importar-broker.cmd`. Con
+doble clic usa el `Broker*.xlsx` más reciente de esta carpeta o de Descargas. Enseña lo que va a
+guardar y pide confirmación.
+
+- **Se puede repetir** con cada Excel nuevo: omite lo que ya está en el registro.
+- **Posiciones anteriores:** deduce las acciones previas al Excel de los títulos que figuran en los
+  dividendos. Su coste no aparece, así que hay que indicarlo en la web, en «Movimientos».
+- **Otras divisas:** ING no da el cambio aplicado. El precio en euros incluye gastos y cambio.
+- **Valores nuevos:** `valores_ing.csv` relaciona el nombre de ING con el ticker de Yahoo. Si falta
+  uno, el script lo dice y no guarda nada.
+
+El Excel lleva tu número de cuenta: `.gitignore` excluye los `.xlsx`.
+
+## Interfaz web
+
+- **Cartera:** posiciones, ganancia, resultado por año y si ya has operado este trimestre.
+- **Movimientos:** compras, ventas, dividendos, comisiones, splits y posiciones iniciales. Se
+  importan y exportan en CSV. No se editan: se anulan y se apuntan de nuevo.
+- **Decisión del mes:** datos, intuición, propuesta y compra, en ese orden.
+
+Con la web abierta, los datos se descargan solos al empezar el mes o si tienen más de siete días.
+La propuesta nunca se genera sola.
+
+Los movimientos se guardan en el mismo registro encadenado que las propuestas, y la propuesta los
+usa como cartera. Si apuntas ahí lo que tenías en `cartera.csv`, borra ese fichero para no
+contarlo dos veces.
+
 ## Datos reales
 
 Fuentes gratuitas: Yahoo Finance mediante `yfinance` para precios, cuentas y metadatos, y FRED
@@ -41,10 +97,11 @@ para la macro.
 1. Copia `config.ejemplo.toml` como `config.toml`, rellena `[bank]` y pon `confirmed = true`.
 2. Copia `universo.ejemplo.csv` como `universo.csv` y ajústalo. Añade los valores que ya
    tienes en cartera, aunque no quieras comprar más.
-3. Si ya tienes acciones, crea `cartera.csv` con las columnas `ticker,shares`.
+3. Si ya tienes acciones, apúntalas en la web como posición inicial.
 4. Pide una clave gratuita en
    [fred.stlouisfed.org](https://fred.stlouisfed.org/docs/api/api_key.html) y guárdala en la
-   variable de entorno `FRED_API_KEY`. Sin ella todo funciona, pero sin régimen macro.
+   variable de entorno `FRED_API_KEY` o en un fichero `.env`
+   en esta carpeta, con la línea `FRED_API_KEY=tu_clave`. Sin ella todo funciona, pero sin régimen macro.
 
 ```powershell
 $env:FRED_API_KEY = "tu_clave"
@@ -288,6 +345,7 @@ decisión. Eso permite usarla igual en real y en las simulaciones.
 - Impone las reglas del ciclo: el diario va antes de la propuesta, y esta no se puede rehacer.
 - `add_execution()` marca cuándo te has apartado de la propuesta, y `holdings()` reconstruye lo
   comprado.
+- `add_movements()` y `void()` apuntan y anulan movimientos sin tocar lo ya escrito.
 - `snapshot_bundle()` guarda en Parquet lo que se sabía al decidir, con hash de cada tabla.
 - `journal_scorecard()` compara tu intuición, la propuesta y la referencia a 12 meses.
 
@@ -309,6 +367,34 @@ se escapa, de modo que el texto del LLM no puede inyectar código en la página.
 - `get_backend()` elige Anthropic, Ollama o ninguno.
 - `devils_advocate()` devuelve un texto para el informe. Si el LLM falla, la decisión sigue
   adelante.
+
+#### `movements.py`
+
+**Objetivo:** validar movimientos y calcular la cartera.
+
+- `build()` valida lo que llega del formulario o del CSV.
+- `compute_book()` reproduce los movimientos por fecha y calcula posiciones, coste y ganancia por
+  FIFO. Rechaza vender lo que no se tenía.
+
+#### `broker.py`
+
+**Objetivo:** convertir el Excel de ING en movimientos.
+
+`plan_import()` calcula lo que falta en el registro sin escribir nada. `opening_shares()` deduce las
+posiciones previas y avisa si los títulos de algún dividendo no cuadran.
+
+#### `web.py`
+
+**Objetivo:** ofrecer el ciclo completo en el navegador, sin reglas propias.
+
+`create_app()` define las páginas y `serve()` arranca el servidor. Las descargas y la propuesta se
+ejecutan en segundo plano, de una en una.
+
+#### `access.py`
+
+**Objetivo:** proteger la web cuando se abre a la red local.
+
+Genera la clave, firma las sesiones de 90 días y limita los intentos fallidos por equipo.
 
 #### `realdata.py`
 
@@ -358,6 +444,8 @@ el sistema no debería encontrar ventaja.
 | `proponer` | Valida los datos, decide, guarda la foto y escribe el informe |
 | `ejecutar` | Registra la compra realizada |
 | `verificar` | Comprueba la integridad del registro |
+| `importar-ing` | Carga el Excel de movimientos del bróker de ING |
+| `web` | Arranca la interfaz web |
 
 ### Tests
 
@@ -369,6 +457,9 @@ el sistema no debería encontrar ventaja.
 | `tests/test_layers.py` | Capas de señal, estadística, contrato, fuentes, texto y configuración | 25 |
 | `tests/test_flow.py` | Registro, LLM, informe, ciclo de comandos y placebo sin señal | 12 |
 | `tests/test_realdata.py` | Divisas, splits, fechas de publicación, acumulación, calidad, FRED y ciclo con datos reales | 19 |
+| `tests/test_web.py` | Movimientos, FIFO, CSV, seguridad y mes completo por la web | 34 |
+| `tests/test_access.py` | Clave, sesiones, intentos y acceso desde la red | 11 |
+| `tests/test_broker.py` | Excel de ING: importes, posiciones previas y repetición | 9 |
 | `tests/fake_market.py` | Simula las respuestas de `yfinance` para probar sin red | — |
 
 ## Limitaciones
@@ -382,6 +473,6 @@ el sistema no debería encontrar ventaja.
 - Con cuatro ejercicios de Yahoo, el histórico útil para evaluar empieza en 2023.
 - El impuesto sobre transacciones se aplica por país, sin mirar el umbral de capitalización.
   Es prudente, pero revisa los tipos cada año.
-- No modela retenciones de dividendos, divisas, ventas ni la comisión de custodia.
+- No modela retenciones de dividendos, divisas ni la comisión de custodia, y nunca propone vender.
 - Black-Litterman, DuckDB y MLflow, previstos en el plan, no están incluidos. Con una compra
   al mes no hacen falta todavía.

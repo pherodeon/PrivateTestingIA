@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Decisión del mes{% endblock %}
+{% block body %}
+{% set busy = job.status == "en curso" %}
+<h1>Decisión de {{ month|month }}</h1>
+{% if not bank.confirmed %}<div class="box">Importe y comisiones sin confirmar: {{ bank.monthly_amount_eur|eur }} al mes, {{ bank.fee_fixed_eur|eur }} + {{ (bank.fee_pct * 100)|num(3) }} % por operación.
+Revísalos en <code>config.toml</code> y pon <code>confirmed = true</code>. La propuesta no se puede rehacer, así que hazlo antes.</div>{% endif %}
+<ol class="steps">
+<li class="card"><h2>1. Datos {% if data_ready %}<span class="good">✓</span>{% endif %}</h2>
+  <p>{% if updated %}Última descarga: {{ updated.isoformat()|day }}.{% if not data_ready %} Aún no hay precios de este mes.{% endif %}{% else %}Todavía no se ha descargado nada. La primera vez tarda varios minutos.{% endif %}
+  {% if not has_fred %}<br><span class="muted small">Sin clave de FRED no hay datos macro. Es gratuita: guárdala en <code>.env</code> como <code>FRED_API_KEY=…</code> y reinicia la web.</span>{% endif %}</p>
+  <form method="post" action="/actualizar"><button{% if data_ready %} class="plain"{% endif %}{% if busy %} disabled{% endif %}>Actualizar datos</button></form></li>
+
+<li class="card"><h2>2. Tu intuición {% if journal %}<span class="good">✓</span>{% endif %}</h2>
+{% if journal %}<p>Comprarías <b>{{ journal.data.ticker }}</b>, con {{ journal.data.emotion }} y convicción {{ journal.data.conviction }} de 5.</p>
+{% elif proposal %}<p class="muted">No se apuntó antes de la propuesta.</p>
+{% else %}<p>Apúntala antes de ver la propuesta. Después ya no se puede.</p>
+<form class="fields" method="post" action="/diario">
+  <label>¿Qué comprarías?<input name="ticker" list="tickers" required autocomplete="off"></label>
+  <label>Emoción<select name="emotion">{% for e in emotions %}<option>{{ e }}</option>{% endfor %}</select></label>
+  <label>Convicción (1 a 5)<select name="conviction">{% for n in range(1, 6) %}<option{% if n == 3 %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+  <label class="wide">Nota<input name="note" maxlength="1000"></label>
+  <div class="wide"><button>Guardar intuición</button></div></form>
+<datalist id="tickers">{% for t, n in names.items() %}<option value="{{ t }}">{{ n }}</option>{% endfor %}</datalist>{% endif %}</li>
+
+<li class="card"><h2>3. Propuesta {% if proposal %}<span class="good">✓</span>{% endif %}</h2>
+{% if proposal %}
+  {% for o in proposal.data.orders %}<p><b>Comprar {{ o.shares }} × {{ o.ticker }}</b> a unos {{ o.price|eur }} · total {{ o.total|eur }}<br><span class="muted">Motivo: {{ o.reason }}</span></p>{% else %}<p>Sin orden este mes.</p>{% endfor %}
+  {% if proposal.data.warnings %}<div class="box"><ul style="margin:0">{% for w in proposal.data.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if month in reports %}<a href="/informes/{{ month }}" target="_blank">Ver el informe completo</a>{% endif %}
+{% else %}<p>Es definitiva: una por mes. Tarda uno o dos minutos.</p>
+<form class="fields" method="post" action="/proponer">
+  <label>Efectivo sobrante de otros meses (€)<input name="cash" inputmode="decimal" value="0"></label>
+  <label class="check"><input type="checkbox" name="shadows" value="1" checked> Incluir carteras sombra</label>
+  <div class="wide"><button{% if busy or not journal or not data_ready %} disabled{% endif %}>Generar propuesta</button>
+  {% if not journal or not data_ready %}<span class="muted small">Antes: {{ "actualiza los datos" if not data_ready }}{{ " y " if not data_ready and not journal }}{{ "apunta tu intuición" if not journal }}.</span>{% endif %}</div></form>{% endif %}</li>
+
+<li class="card"><h2>4. Compra {% if bought %}<span class="good">✓</span>{% endif %}</h2>
+{% for e in bought %}<p>{{ e.data.shares|num }} × {{ e.data.ticker }} a {{ e.data.price|num }} €{% if e.data.override %} <span class="muted">(te apartaste de la propuesta)</span>{% endif %}</p>{% endfor %}
+{% if proposal %}<p class="muted">Compra tú en ING y apunta aquí el precio real.</p>
+{% for o in proposal.data.orders %}<a class="button{% if bought %} plain{% endif %}" href="/movimientos?{{ {'type': 'compra', 'ticker': o.ticker, 'shares': o.shares, 'plan': month}|urlencode }}">Apuntar compra de {{ o.ticker }}</a> {% endfor %}
+{% else %}<p class="muted">Aparecerá cuando haya propuesta.</p>{% endif %}</li>
+</ol>
+{% if reports %}<h2>Informes</h2><ul>{% for m in reports %}<li><a href="/informes/{{ m }}" target="_blank">{{ m|month }}</a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

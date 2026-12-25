@@ -1,0 +1,70 @@
+{% extends "base.html" %}{% block title %}Movimientos{% endblock %}
+{% block body %}
+<h1>Movimientos</h1>
+<div class="card">
+<form class="fields" method="post" action="/movimientos" id="form">
+  <label>Tipo<select name="type" id="type">{% for k, v in kinds.items() %}<option value="{{ k }}"{% if form.type == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Fecha<input type="date" name="date" value="{{ form.date }}" max="{{ today }}" required></label>
+  <label data-for="compra venta inicial alta dividendo split comision"><span id="t-ticker">Ticker de Yahoo</span><input name="ticker" list="tickers" value="{{ form.ticker }}" placeholder="SAN.MC" autocomplete="off"></label>
+  <label data-for="compra venta inicial alta split"><span id="t-shares">Acciones</span><input name="shares" inputmode="decimal" value="{{ form.shares }}"></label>
+  <label data-for="compra venta inicial alta"><span id="t-price">Precio por acción (€)</span><input name="price" inputmode="decimal" value="{{ form.price }}"></label>
+  <label data-for="dividendo comision"><span id="t-amount">Importe (€)</span><input name="amount" inputmode="decimal" value="{{ form.amount }}"></label>
+  <label data-for="compra venta inicial alta dividendo">Comisión (€)<input name="fee" inputmode="decimal" value="{{ form.fee }}" placeholder="0"></label>
+  <label data-for="compra venta inicial alta dividendo"><span id="t-tax">Impuesto (€)</span><input name="tax" inputmode="decimal" value="{{ form.tax }}" placeholder="0"></label>
+  {% if months %}<label data-for="compra">¿Responde a una propuesta?<select name="plan"><option value="">No</option>{% for m in months %}<option value="{{ m }}"{% if form.plan == m %} selected{% endif %}>Sí, {{ m|month }}</option>{% endfor %}</select></label>{% endif %}
+  <label class="wide">Nota<input name="note" maxlength="500" value="{{ form.note }}"></label>
+  {% if duplicate %}<label class="wide check"><input type="checkbox" name="repeat" value="1"> Es otra operación distinta: guardar igualmente</label>{% endif %}
+  <div class="wide row"><button>Guardar movimiento</button><span id="total" aria-live="polite"></span></div>
+</form>
+<p class="small muted" style="margin-bottom:0">Todo en euros, también los valores en otra divisa: usa el importe en euros del extracto.</p>
+</div>
+<datalist id="tickers">{% for t, n in names.items() %}<option value="{{ t }}">{{ n }}</option>{% endfor %}</datalist>
+
+<div class="row" style="justify-content:space-between;margin-top:36px"><h2 style="margin:0">Historial</h2>
+{% if rows %}<a href="/movimientos.csv">Descargar CSV</a>{% endif %}</div>
+{% if rows %}<div class="scroll" style="margin-top:10px"><table><thead><tr><th class="l">Fecha</th><th class="l">Tipo</th><th class="l">Ticker</th>
+<th>Acciones</th><th>Precio</th><th>Gastos</th><th>Efecto en cuenta</th><th class="l">Nota</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr{% if r.voided %} class="void"{% endif %}><td class="l">{{ r.m.date|day }}</td><td class="l">{{ kinds[r.m.type] }}</td><td class="l">{{ r.m.ticker or "—" }}</td>
+<td>{% if r.m.type == "split" %}× {% endif %}{{ r.m.shares|num if r.m.shares else "—" }}</td><td>{% if r.m.price %}{{ r.m.price|num(4) }} €{% elif r.m.type in ("inicial", "alta") and not r.voided %}<form method="post" action="/movimientos/{{ r.seq }}/coste" class="cost"><input name="price" inputmode="decimal" required aria-label="Coste por acción de {{ r.m.ticker }}" placeholder="Coste €"><button class="plain">Guardar</button></form>{% else %}—{% endif %}</td><td>{{ (r.m.fee + r.m.tax)|eur }}</td>
+<td>{{ r.m.cash|eur(true) if r.m.cash else "—" }}</td><td class="l note">{% if r.plan %}Propuesta de {{ r.plan|month }}{% if r.override %} (otro valor){% endif %}. {% endif %}{{ r.m.note }}</td>
+<td>{% if r.voided %}Anulado{% else %}<form method="post" action="/movimientos/{{ r.seq }}/anular" data-confirm="¿Anular {{ kinds[r.m.type]|lower }} de {{ r.m.ticker }} del {{ r.m.date|day }}?"><button class="link">Anular</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">Un movimiento no se edita: anúlalo y vuelve a apuntarlo. Así el registro sigue siendo verificable.</p>
+{% else %}<p class="muted">Aún no hay movimientos.</p>{% endif %}
+
+<h2>Importar desde CSV</h2>
+<form class="card row" method="post" action="/movimientos/importar" enctype="multipart/form-data">
+<label>Fichero<input type="file" name="archivo" accept=".csv,text/csv" required></label><button class="plain">Importar</button>
+<div class="small muted">Columnas: <code>fecha;tipo;ticker;acciones;precio;importe;comision;impuesto;nota</code>. Solo fecha y tipo son obligatorias como columna.
+Si una línea falla no se importa nada; las repetidas se omiten.</div></form>
+{% endblock %}
+{% block script %}<script>
+const form = document.getElementById("form"), type = document.getElementById("type");
+const num = n => { let s = (form.elements[n]?.value || "").replace(/[\s€]/g, "");
+  if (s.includes(",") && s.includes(".")) s = s.replaceAll(s.lastIndexOf(",") > s.lastIndexOf(".") ? "." : ",", "");
+  return Number(s.replace(",", ".")) || 0; };
+const text = (id, value) => document.getElementById(id).textContent = value;
+function refresh() {
+  const t = type.value;
+  for (const l of form.querySelectorAll("[data-for]")) {
+    l.hidden = !l.dataset.for.split(" ").includes(t);
+    for (const i of l.querySelectorAll("input,select")) i.disabled = l.hidden;
+  }
+  form.elements.ticker.required = t !== "comision";
+  text("t-ticker", t === "comision" ? "Ticker (opcional)" : "Ticker de Yahoo");
+  text("t-shares", t === "split" ? "Proporción (2 = cada acción pasa a dos)" : "Acciones");
+  text("t-price", ["inicial", "alta"].includes(t) ? "Coste por acción (€), si lo sabes" : "Precio por acción (€)");
+  text("t-amount", t === "dividendo" ? "Importe bruto (€)" : "Importe (€)");
+  text("t-tax", t === "dividendo" ? "Retención (€)" : "Impuesto (€)");
+  const gross = num("shares") * num("price"), costs = num("fee") + num("tax");
+  let label = "", v = 0;
+  if (t === "compra") [label, v] = ["Pagas", gross + costs];
+  if (t === "inicial" || t === "alta") [label, v] = ["Coste total", gross + costs];
+  if (t === "venta") [label, v] = ["Cobras", gross - costs];
+  if (t === "dividendo") [label, v] = ["Cobras", num("amount") - costs];
+  text("total", v ? label + " " + v.toLocaleString("es-ES", {style:"currency", currency:"EUR"}) : "");
+}
+form.addEventListener("input", refresh); refresh();
+for (const f of document.querySelectorAll("[data-confirm]"))
+  f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+</script>{% endblock %}

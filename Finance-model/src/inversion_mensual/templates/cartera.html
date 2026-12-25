@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block title %}Cartera{% endblock %}
+{% block body %}
+<h1>Cartera</h1>
+<div class="grid">
+  <div class="card"><span>Valor de la cartera</span><strong>{{ portfolio.value|eur }}</strong>
+    {% if portfolio.unpriced %}<div class="small muted">Faltan {{ portfolio.unpriced }} sin precio</div>{% endif %}</div>
+  <div class="card"><span>Ganancia sin vender</span><strong class="{{ 'bad' if (portfolio.gain or 0) < 0 else 'good' }}">{{ portfolio.gain|eur(true) }}</strong></div>
+  <div class="card"><span>Comprado este mes</span><strong>{{ month_spent|eur }}</strong>
+    {% if min_spend %}<div class="small muted">Mínimo del banco: {{ min_spend|eur }}</div>{% endif %}</div>
+  <div class="card"><span>Operaciones en el T{{ quarter }}</span><strong>{{ trades }}</strong>
+    <div class="small {{ 'muted' if trades else 'bad' }}">{{ "Trimestre cubierto: sin custodia" if trades else "Aún sin operar: ING cobraría custodia" }}</div></div>
+</div>
+
+{% if portfolio.uncosted or book.uncosted %}<div class="box" style="margin-top:16px">Falta el coste de algunas acciones, así que su ganancia no se calcula ni se suma. Indícalo en <a href="/movimientos">Movimientos</a>.</div>{% endif %}
+
+<h2>Posiciones</h2>
+{% if portfolio.rows %}
+<div class="scroll"><table><thead><tr><th class="l">Valor</th><th>Acciones</th><th>Coste medio</th>
+<th>Coste</th><th>Precio</th><th>Valor actual</th><th>Ganancia</th></tr></thead><tbody>
+{% for r in portfolio.rows %}<tr><td class="l"><b>{{ r.ticker }}</b>{% if r.name %} <span class="muted">{{ r.name }}</span>{% endif %}
+{% if not r.in_universe %}<form method="post" action="/universo" style="display:inline"><input type="hidden" name="ticker" value="{{ r.ticker }}"><button class="link small">Añadir al universo</button></form>{% endif %}</td>
+<td>{{ r.shares|num }}</td><td>{{ r.average|eur }}</td><td>{{ r.cost|eur }}</td><td>{{ r.price|eur }}</td>
+<td>{{ r.value|eur }}</td><td class="{{ 'bad' if (r.gain or 0) < 0 else 'good' }}">{{ r.gain|eur(true) }}{% if r.gain is not none %} ({{ r.gain_pct|pct }}){% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">{% if updated %}Precios descargados el {{ updated.isoformat()|day }}.{% else %}Aún no hay precios: actualiza los datos en <a href="/decision">Decisión del mes</a>.{% endif %}
+Un valor fuera del universo no tiene precio y bloquea la propuesta del mes.</p>
+{% else %}<div class="card"><p>Todavía no hay posiciones. Empieza por las acciones que ya tienes en ING.</p>
+<a class="button" href="/movimientos?type=inicial">Añadir una posición inicial</a></div>{% endif %}
+{% if legacy %}<div class="box" style="margin-top:16px">Existe <code>cartera.csv</code> con {{ legacy|length }} valores que la propuesta suma a esta tabla.
+Si los has apuntado aquí como posición inicial, borra ese fichero para no contarlos dos veces.</div>{% endif %}
+
+{% if has_movements %}<h2>Resultado por año</h2>
+<div class="scroll"><table><thead><tr><th class="l">Año</th><th>Ganancia por ventas</th><th>Dividendos brutos</th><th>Comisiones</th></tr></thead><tbody>
+{% for y in ([year] + book.realized.keys()|list + book.dividends.keys()|list + book.uncosted.keys()|list + book.fees.keys()|list)|unique|sort(reverse=true) %}
+<tr><td class="l">{{ y }}</td><td>{% if y in book.uncosted %}{% if y in book.realized %}{{ book.realized[y]|eur }} + {% endif %}<span class="muted">sin coste: vendiste {{ book.uncosted[y]|eur }}</span>{% else %}{{ book.realized.get(y, 0)|eur }}{% endif %}</td><td>{{ book.dividends.get(y, 0)|eur }}</td><td>{{ book.fees.get(y, 0)|eur }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">Ventas por FIFO, con comisiones e impuestos. Es orientativo: no aplica la regla de los dos meses ni sustituye al informe fiscal de ING.</p>{% endif %}
+{% endblock %}

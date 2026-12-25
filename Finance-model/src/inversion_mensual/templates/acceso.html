@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Otros equipos{% endblock %}
+{% block body %}
+<h1>Entrar desde otros equipos</h1>
+<div class="card"><p>En un móvil u ordenador conectado a esta misma red, abre:</p>
+<p style="font-size:1.3rem"><b>{{ ip_url or name_url }}</b></p>
+{% if ip_url %}<p class="muted">Si el router cambia esa IP, prueba con <b>{{ name_url }}</b>.</p>{% endif %}
+<p>Clave: <code style="font-size:1.3rem">{{ key }}</code></p>
+<p class="muted small">Cada equipo la pide una vez y la recuerda 90 días. Esta página solo se ve en este ordenador.</p></div>
+<h2>Si no carga</h2>
+<ul><li>Este ordenador tiene que estar encendido y con tu sesión iniciada.</li>
+<li>La red debe figurar como <b>privada</b> en Windows, y los dos equipos en la misma red, no en la de invitados.</li>
+<li>Si aun así falla, ejecuta otra vez <code>desplegar-red.cmd</code> y acepta el permiso del cortafuegos.</li></ul>
+<h2>Seguridad</h2>
+<p>La conexión va sin cifrar: úsala solo en tu red de casa y no abras el puerto en el router.
+Para cerrar el acceso y cambiar la clave, ejecuta <code>desplegar.cmd -SoloLocal</code>.</p>
+{% endblock %}
