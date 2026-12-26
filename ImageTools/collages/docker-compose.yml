@@ -1,0 +1,15 @@
+services:
+  collage:
+    build: .
+    image: collage-app:1.0.1
+    container_name: collage
+    ports:
+      - "8000:8000"
+    environment:
+      - COLLAGE_DATA_DIR=/data
+      - COLLAGE_ALLOWED_ROOTS=/photos:/export
+    volumes:
+      - ./data:/data                  # proyectos y caché
+      - /ruta/a/tus/fotos:/photos:ro   # cambia esta ruta (solo lectura)
+      - ./export:/export              # carpeta de salida opcional
+    restart: unless-stopped

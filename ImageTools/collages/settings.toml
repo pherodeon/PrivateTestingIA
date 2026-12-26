@@ -1,0 +1,18 @@
+# Configuración de Collage. Se lee del directorio actual, de --config o de COLLAGE_CONFIG.
+
+[server]
+host = "0.0.0.0"      # 0.0.0.0 = accesible desde la red local; 127.0.0.1 = solo este equipo
+port = 8000
+# workers = 4         # procesos para importar/exportar (por defecto, nº de núcleos)
+
+[storage]
+data_dir = "~/.collage"            # proyectos, miniaturas y exportaciones
+allowed_roots = ["~"]              # carpetas que se pueden navegar e importar/exportar
+# allowed_roots = ["~/Pictures", "D:/Fotos"]
+
+[layout]
+# Pesos de la puntuación del mosaico (sección 5.3 de la especificación)
+w1 = 1.0    # recorte medio
+w2 = 0.3    # desequilibrio de tamaños (a partir de k)
+w3 = 0.05   # desorden cronológico
+k = 3.0
