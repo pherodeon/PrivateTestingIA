@@ -1,6 +1,7 @@
 """Registro, diario, LLM, informe, flujo de línea de comandos y placebo."""
 
 import json
+from datetime import date
 
 import pandas as pd
 import pytest
@@ -10,7 +11,7 @@ from inversion_mensual import cli, llm
 from inversion_mensual.backtest import evaluate, run_shadows
 from inversion_mensual.config import Config, LlmConfig, ModelConfig
 from inversion_mensual.decision import Portfolio, build_context, decide
-from inversion_mensual.ledger import Ledger, LedgerError, journal_scorecard
+from inversion_mensual.ledger import Ledger, LedgerError, journal_scorecard, scorecard_summary
 from inversion_mensual.pipeline import prepare
 from inversion_mensual.report import render_report
 from inversion_mensual.synthetic import make_synthetic
@@ -90,6 +91,60 @@ def test_journal_scorecard(tmp_path, decision):
     assert card["intuition_return"] == pytest.approx(-0.2)
     assert card["proposal_return"] == pytest.approx(0.3) or card["proposal"] != "GOOD"
     assert card["benchmark_return"] == pytest.approx(0.1)
+
+
+def scorecard_ledger(path, orders):
+    ledger = Ledger(path)
+    ledger.add_journal(MONTH, "BAD", "euforia", 5)
+    ledger._append("proposal", MONTH, {"orders": [
+        {"ticker": k, "notional": v} for k, v in orders.items()]})
+    return ledger
+
+
+def scorecard_tri(months):
+    dates = [T + pd.offsets.MonthEnd(n) for n in (0, months)]
+    return pd.DataFrame({"BAD": [10.0, 8.0], "GOOD": [10.0, 13.0], "ETF": [10.0, 11.0]},
+                        index=dates)
+
+
+def test_scorecard_is_provisional_until_the_last_month_closes(tmp_path):
+    ledger = scorecard_ledger(tmp_path / "l.jsonl", {"GOOD": 100.0})
+    early = journal_scorecard(ledger, scorecard_tri(3), "ETF")
+    assert early.iloc[0]["months"] == 3 and not early.iloc[0]["complete"]
+    assert early.iloc[0]["proposal_return"] == pytest.approx(0.3)
+    assert scorecard_summary(early)["proposal"]["months"] == 0
+
+    # Descargado a mitad del mes 12: la fila ya existe, pero el mes no ha cerrado.
+    partial = journal_scorecard(ledger, scorecard_tri(12), "ETF", asof=date(2025, 6, 10))
+    assert partial.iloc[0]["months"] == 12 and not partial.iloc[0]["complete"]
+
+    done = scorecard_summary(
+        journal_scorecard(ledger, scorecard_tri(12), "ETF", asof=date(2025, 7, 1)))
+    assert done["proposal"]["excess"] == pytest.approx(0.2) and done["proposal"]["wins"] == 1
+    assert done["intuition"]["excess"] == pytest.approx(-0.3) and done["intuition"]["wins"] == 0
+
+
+def test_scorecard_weights_orders_and_ignores_voided_purchases(tmp_path):
+    ledger = scorecard_ledger(tmp_path / "l.jsonl", {"GOOD": 300.0, "BAD": 100.0})
+    ledger.add_execution(MONTH, "GOOD", 1, 100, 2)
+    ledger.add_execution(MONTH, "ETF", 1, 100, 2)
+    row = journal_scorecard(ledger, scorecard_tri(12), "ETF").iloc[0]
+    assert row["proposal_return"] == pytest.approx(0.75 * 0.3 - 0.25 * 0.2)
+    assert row["purchase_return"] == pytest.approx(0.2) and row["override"]
+    ledger.void(3)
+    row = journal_scorecard(ledger, scorecard_tri(12), "ETF").iloc[0]
+    assert row["purchase"] == "GOOD" and not row["override"]
+
+
+def test_scorecard_missing_and_stale_prices(tmp_path):
+    ledger = scorecard_ledger(tmp_path / "l.jsonl", {"GOOD": 100.0, "SIN_PRECIO": 100.0})
+    tri = scorecard_tri(12)
+    tri.loc[tri.index[-1], "BAD"] = float("nan")
+    row = journal_scorecard(ledger, tri, "ETF").iloc[0]
+    assert pd.isna(row["proposal_return"]) and row["stale"] == ["BAD"]
+    assert row["intuition_return"] == 0
+    empty = journal_scorecard(ledger, pd.DataFrame(), "ETF").iloc[0]
+    assert empty["months"] == 0 and pd.isna(empty["benchmark_return"])
 
 
 def test_llm_receives_numbers_and_cannot_change_decision(decision):

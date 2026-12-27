@@ -1,0 +1,199 @@
+{% extends "base.html" %}{% block title %}Resultados{% endblock %}
+{% block body %}
+<h1>Resultados</h1>
+{% if unpriced %}<div class="box">No hay precios de {{ benchmark }}, así que no se puede comparar con el ETF. Añádelo a <code>universo.csv</code> o corrige <code>benchmark_ticker</code> en <code>config.toml</code>, y actualiza los datos.</div>{% endif %}
+
+<h2 id="cartera">Tu cartera desde el principio</h2>
+{% if (chart and filters|length > 1) or removed %}<nav class="filters" aria-label="Compañías incluidas"><span class="muted small">Pulsa una compañía para quitarla o devolverla:</span>
+{% for f in filters %}<a href="{{ f.href }}"{% if f.name %} title="{{ f.name }}"{% endif %}{% if not f.on %} class="off"{% endif %} aria-label="{{ 'Quitar' if f.on else 'Volver a incluir' }} {{ f.name or f.ticker }}">{{ "✓" if f.on else "+" }} <span>{{ f.ticker }}</span></a>{% endfor %}
+{% if removed %}<a class="all" href="/resultados#cartera">Incluir todas</a>{% endif %}</nav>{% endif %}
+{% if chart %}{% set now = chart[-1] %}
+<div class="grid">
+  <div class="card"><span>{{ own }}, desde {{ history.start.strftime('%Y-%m')|month }}</span><strong>{{ now.portfolio|pct }}</strong><div class="small muted">Valor: {{ now.value|eur }}</div></div>
+  <div class="card"><span>{{ benchmark }}, mismo periodo</span><strong>{{ now.benchmark|pct }}</strong><div class="small muted">Con dividendos, sin comisiones</div></div>
+  <div class="card"><span>Diferencia con el ETF</span>{% if now.benchmark is none %}<strong>—</strong>{% else %}{% set gap = now.portfolio - now.benchmark %}<strong class="{{ 'bad' if gap < 0 else 'good' }}">{{ gap|pct }}</strong><div class="small muted">{{ "Va por detrás del ETF" if gap < 0 else "Va por delante del ETF" }}</div>{% endif %}</div>
+</div>
+{% if history.excluded %}<div class="box" style="margin-top:16px">Faltan precios de <b>{{ history.excluded|join(", ") }}</b>: sus compras, ventas y dividendos no cuentan aquí. Comprueba que estén en <code>universo.csv</code> y pulsa «Actualizar datos» en <a href="/decision">Decisión del mes</a>.</div>{% endif %}
+{% if history.stale %}<div class="box" style="margin-top:16px">Sin precio reciente de <b>{{ history.stale|join(", ") }}</b>: se usa el último conocido.</div>{% endif %}
+<div class="card viz" style="margin-top:16px">
+  <div class="row small" aria-hidden="true"><span><i class="key own"></i>{{ own }}</span><span><i class="key ref"></i>{{ benchmark }}</span></div>
+  <div id="chart" tabindex="0" role="img" aria-label="Rentabilidad acumulada de {{ own }} ({{ now.portfolio|pct }}) y de {{ benchmark }} ({{ now.benchmark|pct }}). Usa las flechas para recorrer los meses; los datos están en la tabla."></div>
+  <div id="tip" role="status" hidden></div>
+</div>
+<p class="small muted">Rentabilidad acumulada desde {{ history.start.strftime('%Y-%m')|month }}. Meter o sacar dinero no cuenta como ganancia. Tu cartera incluye dividendos netos, comisiones e impuestos apuntados.
+{% if removed %}Se calcula como si nunca hubieras tenido {{ removed|join(", ") }}.{% endif %}
+{% if history.closed_months < min_history %}Llevas {{ history.closed_months }} meses cerrados: hasta llegar a {{ min_history }}, el gráfico empieza antes y ese tramo muestra solo el ETF.{% endif %}
+{% if not now.closed %}{{ now.label|capitalize }} aún no ha cerrado.{% endif %}</p>
+
+<div class="scroll"><table><thead><tr><th class="l">Año</th><th>{{ own }}</th><th>{{ benchmark }}</th><th>Valor al final</th></tr></thead><tbody>
+{% for y in years %}<tr><td class="l">{{ y.year }}{% if not y.closed %} <span class="muted">en curso</span>{% elif not y.complete %} <span class="muted">{{ y.months }} meses</span>{% endif %}</td><td>{{ y.portfolio|pct }}</td><td>{{ y.benchmark|pct }}</td><td>{{ y.value|eur }}</td></tr>{% endfor %}
+</tbody></table></div>
+<details style="margin-top:12px"><summary>Ver todos los meses</summary>
+<div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Cierre</th><th>{{ own }}, acumulado</th><th>{{ benchmark }}, acumulado</th><th>Valor</th></tr></thead><tbody>
+{% for p in chart|reverse %}<tr><td class="l">{{ p.label }}{% if not p.closed %} <span class="muted">en curso</span>{% endif %}</td><td>{{ p.portfolio|pct }}</td><td>{{ p.benchmark|pct }}</td><td>{{ p.value|eur }}</td></tr>{% endfor %}
+</tbody></table></div></details>
+{% elif removed %}<div class="card"><p>No queda ninguna compañía con precios que dibujar. Vuelve a incluir alguna.</p></div>
+{% elif history.excluded %}<div class="card"><p>No hay precios de {{ history.excluded|join(", ") }}. Actualiza los datos en <a href="/decision">Decisión del mes</a>.</p></div>
+{% else %}<div class="card"><p>Hacen falta movimientos y precios descargados para dibujar la evolución.</p>
+<a class="button" href="/movimientos">Ir a Movimientos</a></div>{% endif %}
+
+<h2>Tus decisiones mensuales</h2>
+{% macro result(tickers, value, stale) %}{% if tickers %}<b>{{ tickers }}</b> {{ value|pct }}{% if stale %}*{% endif %}{% else %}—{% endif %}{% endmacro %}
+{% if rows %}
+<p>¿Quién acierta más: tu intuición, el sistema o comprar siempre {{ benchmark }}?</p>
+<div class="grid">
+{% for id, text in [("intuition","Tu intuición"),("proposal","Propuesta"),("purchase","Lo que compraste")] %}{% set s = summary[id] %}
+  <div class="card"><span>{{ text }}, frente al ETF</span><strong{% if s.months %} class="{{ 'bad' if s.excess < 0 else 'good' }}"{% endif %}>{{ s.excess|pct }}</strong>
+    <div class="small muted">{% if s.months %}Media a {{ horizon }} meses: {{ s.mean|pct }}. Gana al ETF en {{ s.wins }} de {{ s.months }}.{% else %}Aún no hay meses completos que comparar{% endif %}</div></div>
+{% endfor %}</div>
+{% if done < min_months %}<div class="box" style="margin-top:16px">Llevas {{ done }} {{ "mes completo" if done == 1 else "meses completos" }}. Con menos de {{ min_months }}, la diferencia puede ser suerte: no cambies de método por esto.</div>{% endif %}
+
+<h3>Mes a mes</h3>
+<div class="scroll"><table><thead><tr><th class="l">Decisión</th><th class="l">Plazo</th><th>Tu intuición</th><th>Propuesta</th><th>Lo que compraste</th><th>{{ benchmark }}</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="l">{{ r.month|month }}</td>
+<td class="l">{% if r.complete %}{{ horizon }} meses{% elif r.months %}<span class="muted">Provisional: mes {{ r.months }} de {{ horizon }}</span>{% else %}<span class="muted">Aún sin medir</span>{% endif %}</td>
+<td>{{ result(r.intuition, r.intuition_return, r.intuition in r.stale) }}</td>
+<td>{{ result(r.proposal, r.proposal_return, r.proposal.split(", ")|select("in", r.stale)|list) }}</td>
+<td>{{ result(r.purchase, r.purchase_return, r.purchase.split(", ")|select("in", r.stale)|list) }}{% if r.override %}<br><span class="muted small">te apartaste de la propuesta</span>{% endif %}</td>
+<td>{{ r.benchmark_return|pct }}{% if benchmark in r.stale %}*{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">{% if updated %}Precios descargados el {{ updated.isoformat()|day }}. {% endif %}Se mide desde el cierre del mes de la decisión, con dividendos y sin comisiones ni impuestos.
+Los meses provisionales no entran en las medias. Un «—» indica que no hay dato o que falta algún precio.
+«Lo que compraste» solo incluye las compras apuntadas como respuesta a la propuesta.</p>
+{% if rows|selectattr("stale")|list %}<p class="small muted">* Sin precio reciente: se usa el último conocido. El valor puede haber dejado de cotizar o haber fallado su descarga.</p>{% endif %}
+{% else %}<div class="card"><p>Todavía no hay propuestas que comparar. Los primeros resultados provisionales salen al mes siguiente de la primera.</p>
+<a class="button" href="/decision">Ir a la decisión del mes</a></div>{% endif %}
+{% endblock %}
+{% block script %}
+<style>
+.filters { align-items:center; gap:8px; margin:0 0 14px; }
+.filters .small { flex-basis:100%; }
+.filters a { padding:5px 12px; border:1px solid var(--field); border-radius:99px; color:var(--ink); font-size:.9rem; }
+.filters a.off { color:var(--muted); border-style:dashed; } .filters a.off span { text-decoration:line-through; }
+.filters a.all { border-color:transparent; color:var(--accent); text-decoration:underline; }
+</style>
+{% if chart %}<style>
+.viz { position:relative; --own:#257de0; --ref:#f47230; }
+@media (prefers-color-scheme: dark) { .viz { --own:#338ced; --ref:#e76624; } }
+.viz > .row span { display:inline-flex; align-items:center; gap:6px; }
+.key { display:inline-block; width:16px; height:2px; border-radius:1px; }
+.own { background:var(--own); } .ref { background:var(--ref); }
+#chart svg { display:block; width:100%; height:300px; touch-action:pan-y; }
+#chart text { fill:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+#chart text.end { fill:var(--ink); font-weight:600; }
+#tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line);
+  border-radius:8px; padding:8px 12px; font-size:.85rem; box-shadow:0 4px 14px rgb(0 0 0 / .18); white-space:nowrap; }
+#tip p { margin:0; display:flex; align-items:center; gap:6px; }
+</style>
+<script type="application/json" id="points">{{ chart|tojson }}</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("points").textContent);
+  const benchmark = {{ benchmark|tojson }};
+  const box = document.getElementById("chart"), tip = document.getElementById("tip");
+  const H = 300, top = 16, bottom = 28, left = 52, right = 64;
+  const pct = (v, d = 1) => (v > 0 ? "+" : "") + (v * 100).toLocaleString("es-ES",
+    { minimumFractionDigits: d, maximumFractionDigits: d }) + " %";
+  const eur = v => v.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+  const series = [["portfolio", "--own", {{ own|tojson }}], ["benchmark", "--ref", benchmark]];
+  let current = null, geo = null;
+
+  function add(parent, tag, attrs, text) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return parent.appendChild(node);
+  }
+  function draw() {
+    const W = box.clientWidth;
+    if (!W) return;
+    box.replaceChildren();
+    const svg = add(box, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+    const all = data.flatMap(p => [p.portfolio, p.benchmark]).filter(v => v !== null).concat(0);
+    const lo = Math.min(...all), hi = Math.max(...all), rough = (hi - lo || .1) / 5;
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 5, 10].map(n => n * power).find(n => n >= rough);
+    const from = Math.floor(lo / step + 1e-9), to = Math.max(from + 1, Math.ceil(hi / step - 1e-9));
+    const x = i => left + (W - left - right) * i / Math.max(1, data.length - 1);
+    const y = v => top + (H - top - bottom) * (to * step - v) / ((to - from) * step);
+    for (let n = from; n <= to; n++) {
+      add(svg, "line", { x1: left, x2: W - right, y1: y(n * step), y2: y(n * step),
+        stroke: n ? "var(--line)" : "var(--field)" });
+      add(svg, "text", { x: left - 8, y: y(n * step) + 4, "text-anchor": "end" },
+        pct(n * step, step < .01 ? 1 : 0));
+    }
+    // Una etiqueta por cierre de trimestre, semestre o año, según el espacio.
+    const every = [3, 6, 12, 24, 60].find(n => (W - left - right) / (data.length / n) >= 64) || 120;
+    data.forEach((p, i) => {
+      if ((p.year * 12 + p.month) % every === 0)
+        add(svg, "text", { x: x(i), y: H - 8, "text-anchor": "middle" },
+          `${String(p.month).padStart(2, "0")}/${String(p.year).slice(2)}`);
+    });
+    const begin = data.findIndex(p => p.portfolio !== null);
+    if (begin > 0) {
+      add(svg, "line", { x1: x(begin), x2: x(begin), y1: top, y2: H - bottom, stroke: "var(--field)" });
+      add(svg, "text", { x: x(begin) + 6, y: top + 10 }, "Empieza tu cartera");
+    }
+    const cross = add(svg, "line", { y1: top, y2: H - bottom, stroke: "var(--muted)", visibility: "hidden" });
+    const ends = [], dots = [];
+    for (const [key, color] of series.slice().reverse()) {
+      const pts = data.map((p, i) => p[key] === null ? null : [x(i), y(p[key])]).filter(Boolean);
+      if (!pts.length) continue;
+      add(svg, "polyline", { points: pts.map(p => p.join()).join(" "), fill: "none",
+        stroke: `var(${color})`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+      const [cx, cy] = pts[pts.length - 1];
+      add(svg, "circle", { cx, cy, r: 4, fill: `var(${color})`, stroke: "var(--card)", "stroke-width": 2 });
+      ends.push([cy, data[data.length - 1][key]]);
+      dots.push([key, add(svg, "circle", { r: 4, fill: `var(${color})`, stroke: "var(--card)",
+        "stroke-width": 2, visibility: "hidden" })]);
+    }
+    // Si las dos líneas acaban juntas, las cifras se leen en las tarjetas y al pasar el ratón.
+    if (ends.length < 2 || Math.abs(ends[0][0] - ends[1][0]) >= 16)
+      for (const [cy, v] of ends) add(svg, "text", { x: W - right + 10, y: cy + 4, class: "end" }, pct(v));
+    geo = { W, x, y, cross, dots };
+    if (current !== null) show(current);
+  }
+  function show(i) {
+    current = Math.max(0, Math.min(data.length - 1, i));
+    const p = data[current], px = geo.x(current);
+    geo.cross.setAttribute("x1", px); geo.cross.setAttribute("x2", px);
+    geo.cross.setAttribute("visibility", "visible");
+    for (const [key, dot] of geo.dots) {
+      dot.setAttribute("visibility", p[key] === null ? "hidden" : "visible");
+      if (p[key] !== null) { dot.setAttribute("cx", px); dot.setAttribute("cy", geo.y(p[key])); }
+    }
+    const line = (...parts) => { const row = document.createElement("p"); row.append(...parts); return row; };
+    const strong = text => { const b = document.createElement("b"); b.textContent = text; return b; };
+    tip.replaceChildren(line(p.label + (p.closed ? "" : " (en curso)")));
+    for (const [key, , name] of series) if (p[key] !== null) {
+      const mark = document.createElement("i");
+      mark.className = "key " + (key === "portfolio" ? "own" : "ref");
+      tip.append(line(mark, strong(pct(p[key])), name));
+    }
+    if (p.value !== null) tip.append(line("Valor: ", strong(eur(p.value))));
+    tip.hidden = false;
+    const at = box.offsetLeft + px;
+    tip.style.top = box.offsetTop + 24 + "px";
+    tip.style.left = Math.max(4, px > geo.W / 2 ? at - tip.offsetWidth - 12 : at + 12) + "px";
+  }
+  function hide() {
+    current = null; tip.hidden = true;
+    if (!geo) return;
+    geo.cross.setAttribute("visibility", "hidden");
+    for (const [, dot] of geo.dots) dot.setAttribute("visibility", "hidden");
+  }
+  const locate = e => show(Math.round((e.clientX - box.getBoundingClientRect().left - left)
+    / (geo.W - left - right) * (data.length - 1)));
+  box.addEventListener("pointermove", locate);
+  box.addEventListener("pointerdown", locate);
+  box.addEventListener("pointerleave", hide);
+  box.addEventListener("focus", () => { if (current === null) show(data.length - 1); });
+  box.addEventListener("blur", hide);
+  box.addEventListener("keydown", e => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, Home: -data.length, End: data.length }[e.key];
+    if (e.key === "Escape") hide();
+    if (move) { e.preventDefault(); show((current ?? data.length - 1) + move); }
+  });
+  new ResizeObserver(draw).observe(box);
+})();
+</script>{% endif %}{% endblock %}

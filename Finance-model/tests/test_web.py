@@ -180,6 +180,54 @@ def test_damaged_ledger_blocks_writes(client, tmp_path):
     assert client.post("/movimientos", data=form(date="2026-01-03")).status_code == 400
 
 
+def test_results_page(client, tmp_path):
+    text = client.get("/resultados").text
+    assert "Todavía no hay propuestas" in text and "Hacen falta movimientos" in text
+    ledger = Ledger(tmp_path / "registro" / "ledger.jsonl")
+    for month in ("2024-01", "2024-12"):
+        ledger.add_journal(month, "AAA.MC", "calma", 3)
+        ledger._append("proposal", month, {"orders": [{"ticker": "BBB.MC", "notional": 100.0}]})
+    assert "Aún sin medir" in client.get("/resultados").text
+
+    (tmp_path / "config.toml").write_text('[rules]\nbenchmark_ticker = "IWDA.AS"\n')
+    dates = pd.to_datetime(["2024-01-31", "2024-12-31", "2025-01-31"])
+    (tmp_path / "datos").mkdir()
+    pd.DataFrame([
+        {"date": d, "ticker": k, "close": v, "tri": v}
+        for k, values in {"AAA.MC": (10, 10, 9), "BBB.MC": (10, 10, 12.5),
+                          "IWDA.AS": (10, 10, 11)}.items() for d, v in zip(dates, values)
+    ]).to_parquet(tmp_path / "datos" / "prices.parquet")
+    text = client.get("/resultados").text
+    assert "<b>BBB.MC</b> +25,0%" in text and "<b>AAA.MC</b> -10,0%" in text
+    assert "Provisional: mes 1 de 12" in text and "Llevas 1 mes completo" in text
+    client.post("/movimientos", data=form(date="2025-01-10", price="10", fee="0"))
+    chart = client.get("/resultados").text
+    assert 'id="points"' in chart and "Empieza tu cartera" in chart
+    assert "Gana al ETF en 1 de 1" in text and "No hay precios de" not in text
+    (tmp_path / "config.toml").write_text('[rules]\nbenchmark_ticker = "OTRO"\n')
+    assert "No hay precios de OTRO" in client.get("/resultados").text
+
+
+def test_results_without_a_company(client, tmp_path):
+    client.post("/movimientos", data=form(type="inicial", date="2025-01-10"))
+    client.post("/movimientos", data=form(type="inicial", date="2025-01-10", ticker="BBB.MC"))
+    (tmp_path / "datos").mkdir()
+    pd.DataFrame([
+        {"date": pd.Timestamp(d), "ticker": k, "close": v, "tri": v}
+        for k, values in {"AAA.MC": (10, 30), "BBB.MC": (10, 11)}.items()
+        for d, v in zip(("2024-12-31", "2025-01-31"), values)
+    ]).to_parquet(tmp_path / "datos" / "prices.parquet")
+    assert "<strong>+105,0%</strong>" in client.get("/resultados").text
+
+    text = client.get("/resultados?sin=AAA.MC").text
+    assert "<strong>+10,0%</strong>" in text and "Tu cartera sin AAA.MC" in text
+    assert 'href="/resultados#cartera"' in text  # Pulsarla otra vez la devuelve.
+    assert 'href="/resultados?sin=AAA.MC&amp;sin=BBB.MC#cartera"' in text
+    text = client.get("/resultados?sin=AAA.MC&sin=BBB.MC").text
+    assert "No queda ninguna compañía" in text and "Incluir todas" in text
+    assert "<script>x" not in client.get("/resultados?sin=<script>x").text
+
+
 def test_add_to_universe(client, tmp_path):
     client.post("/movimientos", data=form(ticker="NEW.PA"))
     assert "Añadir al universo" in client.get("/").text

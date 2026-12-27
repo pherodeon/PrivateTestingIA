@@ -42,7 +42,8 @@ from .access import (
 )
 from .cli import propose_month
 from .config import load_config, load_env
-from .ledger import EMOTIONS, Ledger, LedgerError
+from .data import monthly_matrix
+from .ledger import EMOTIONS, Ledger, LedgerError, journal_scorecard, scorecard_summary
 from .movements import (
     KINDS,
     TICKER,
@@ -54,10 +55,12 @@ from .movements import (
     quarter_trades,
     to_csv,
 )
+from .performance import compute_performance
 
 log = logging.getLogger("inversion_mensual.web")
 MAX_CSV_BYTES = 2_000_000
 AUTO_UPDATE_DAYS = 7
+MIN_HISTORY_MONTHS = 24  # La gráfica de resultados abarca siempre dos años cerrados o más.
 MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
           "septiembre", "octubre", "noviembre", "diciembre")
 
@@ -174,6 +177,15 @@ def latest_prices(paths: Paths) -> tuple[dict[str, float], str]:
     prices = pd.read_parquet(path, columns=["date", "ticker", "close"]).sort_values("date")
     last = prices.drop_duplicates("ticker", keep="last").set_index("ticker")["close"]
     return last.astype(float).to_dict(), prices["date"].max().strftime("%Y-%m")
+
+
+def price_matrices(paths: Paths) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Precio e índice de retorno total, mes × ticker. Vacíos si aún no hay datos."""
+    path = paths.data / "prices.parquet"
+    if not path.exists():
+        return pd.DataFrame(), pd.DataFrame()
+    prices = pd.read_parquet(path, columns=["date", "ticker", "close", "tri"])
+    return monthly_matrix(prices, "close"), monthly_matrix(prices, "tri")
 
 
 def universe_names(paths: Paths) -> dict[str, str]:
@@ -551,6 +563,41 @@ def create_app(root: str | Path, auto_update: bool = False, network: bool = Fals
 
         job.start("Generar propuesta", work)
         return go("/decision")
+
+    # --- Resultados
+
+    @app.get("/resultados", response_class=HTMLResponse)
+    def results(request: Request):
+        updated = last_update(paths)
+        benchmark = config().rules.benchmark_ticker
+        close, tri = price_matrices(paths)
+        ledger, asof = Ledger(paths.ledger), updated or date.today()
+        movements = [m for _, m in ledger.movements()]
+        owned = sorted({m.ticker for m in movements if m.ticker})
+        removed = [t for t in owned if t in request.query_params.getlist("sin")]
+        history = compute_performance([m for m in movements if m.ticker not in removed], close,
+                                      tri, benchmark, asof, MIN_HISTORY_MONTHS)
+        names = universe_names(paths)
+        filters = []
+        for ticker in (t for t in owned if t not in history.excluded):
+            out = [t for t in owned if (t in removed) != (t == ticker)]  # Al pulsar, cambia.
+            query = urlencode([("sin", t) for t in out])
+            filters.append({"ticker": ticker, "name": names.get(ticker, ""),
+                            "on": ticker not in removed,
+                            "href": f"/resultados{'?' + query if query else ''}#cartera"})
+        chart = [{"label": f"{MONTHS[p.date.month - 1]} de {p.date.year}",
+                  "year": p.date.year, "month": p.date.month, "portfolio": p.portfolio,
+                  "benchmark": p.benchmark, "value": p.value, "closed": p.closed}
+                 for p in history.points]
+        card = journal_scorecard(ledger, tri, benchmark, asof=asof)
+        rows = card.to_dict("records")[::-1]
+        return page(request, "resultados.html", tab="resultados", rows=rows,
+                    summary=scorecard_summary(card), benchmark=benchmark, updated=updated,
+                    unpriced=not tri.empty and benchmark not in tri, history=history,
+                    chart=chart, years=history.years(), min_history=MIN_HISTORY_MONTHS,
+                    filters=filters, removed=removed,
+                    own="Tu cartera" + (f" sin {', '.join(removed)}" if removed else ""),
+                    done=sum(r["complete"] for r in rows), horizon=12, min_months=36)
 
     @app.get("/informes/{month}", response_class=HTMLResponse)
     def report(month: str):

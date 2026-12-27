@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from dataclasses import asdict, is_dataclass, replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -198,33 +199,83 @@ def snapshot_bundle(view: DataBundle, directory: str | Path, month: str) -> str:
     return _digest(manifest)
 
 
-def _forward(tri: pd.DataFrame, ticker: str, start: pd.Timestamp, end: pd.Timestamp) -> float:
-    if ticker not in tri:
+def _basket_return(tri: pd.DataFrame, amounts: dict[str, float], start: pd.Timestamp,
+                   end: pd.Timestamp) -> float:
+    """Retorno medio ponderado por importe. NaN si falta el precio de algún valor."""
+    total = sum(amounts.values())
+    if (total <= 0 or end <= start or start not in tri.index or end not in tri.index
+            or any(ticker not in tri for ticker in amounts)):
         return float("nan")
-    return float(tri.loc[end, ticker] / tri.loc[start, ticker] - 1)
+    return float(sum(amount * (tri.loc[end, ticker] / tri.loc[start, ticker] - 1)
+                     for ticker, amount in amounts.items()) / total)
 
 
-def journal_scorecard(ledger: Ledger, tri: pd.DataFrame, benchmark: str,
-                      horizon: int = 12) -> pd.DataFrame:
-    """Compara, por mes, tu intuición, la propuesta y la referencia a 12 meses vista."""
-    tri = tri.ffill()
+def journal_scorecard(ledger: Ledger, tri: pd.DataFrame, benchmark: str, horizon: int = 12,
+                      asof: date | None = None) -> pd.DataFrame:
+    """Compara, por mes, tu intuición, la propuesta, lo comprado y la referencia.
+
+    Todo se mide desde el cierre del mes de la decisión y sin costes. Antes de ``horizon`` meses
+    el resultado es provisional (``complete`` falso). ``asof`` es el día de la última descarga:
+    el mes en curso ya figura con fecha de cierre, pero no está cerrado hasta pasar ese día.
+    """
+    last_price = tri.apply(pd.Series.last_valid_index)
+    tri = tri.sort_index().ffill()
+    events = ledger.events()
+    voided = ledger.voided()
+    journals = {e["month"]: e["data"] for e in events if e["kind"] == "journal"}
+    bought: dict[str, dict[str, float]] = {}
+    overrides: set[str] = set()
+    for event in events:
+        if event["kind"] == "execution" and event["seq"] not in voided:
+            data, amounts = event["data"], bought.setdefault(event["month"], {})
+            cost = float(data["shares"]) * float(data["price"])
+            amounts[data["ticker"]] = amounts.get(data["ticker"], 0.0) + cost
+            if data.get("override"):
+                overrides.add(event["month"])
+
     rows = []
-    for journal in (e for e in ledger.events() if e["kind"] == "journal"):
-        month = journal["month"]
-        proposal = ledger.find("proposal", month)
-        if proposal is None or not proposal["data"]["orders"]:
-            continue
+    for proposal in (e for e in events if e["kind"] == "proposal"):
+        month = proposal["month"]
+        journal = journals.get(month, {})
+        proposed: dict[str, float] = {}
+        for order in proposal["data"]["orders"]:
+            proposed[order["ticker"]] = proposed.get(order["ticker"], 0.0) + order["notional"]
+        intuition = {journal["ticker"]: 1.0} if journal else {}
+        real = bought.get(month, {})
+
         t = pd.Timestamp(month) + pd.offsets.MonthEnd(0)
-        end = t + pd.offsets.MonthEnd(horizon)
-        if t not in tri.index or end not in tri.index:
-            continue
+        target = t + pd.offsets.MonthEnd(horizon)
+        end = min(target, tri.index.max()) if len(tri) else t
+        tickers = {*intuition, *proposed, *real, benchmark}
         rows.append({
-            "month": month, "emotion": journal["data"]["emotion"],
-            "conviction": journal["data"]["conviction"],
-            "intuition": journal["data"]["ticker"],
-            "intuition_return": _forward(tri, journal["data"]["ticker"], t, end),
-            "proposal": proposal["data"]["orders"][0]["ticker"],
-            "proposal_return": _forward(tri, proposal["data"]["orders"][0]["ticker"], t, end),
-            "benchmark_return": _forward(tri, benchmark, t, end),
+            "month": month, "emotion": journal.get("emotion"),
+            "conviction": journal.get("conviction"),
+            "months": max(0, (end.year - t.year) * 12 + end.month - t.month),
+            "complete": end == target and (asof is None or pd.Timestamp(asof) > target),
+            "intuition": journal.get("ticker"),
+            "intuition_return": _basket_return(tri, intuition, t, end),
+            "proposal": ", ".join(proposed),
+            "proposal_return": _basket_return(tri, proposed, t, end),
+            "purchase": ", ".join(real), "override": month in overrides,
+            "purchase_return": _basket_return(tri, real, t, end),
+            "benchmark_return": _basket_return(tri, {benchmark: 1.0}, t, end),
+            # Sin precio reciente: de baja o con la descarga fallida. Cuenta su último valor.
+            "stale": sorted(k for k in tickers if end > t and k in tri and last_price[k] < end),
         })
     return pd.DataFrame(rows)
+
+
+def scorecard_summary(card: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """Medias de los meses completos. Cada opción se compara con la referencia en sus meses."""
+    out = {}
+    for name in ("intuition", "proposal", "purchase"):
+        done = card.loc[card["complete"]] if not card.empty else card
+        if not done.empty:
+            done = done.dropna(subset=[f"{name}_return", "benchmark_return"])
+        if done.empty:
+            out[name] = {"months": 0, "mean": float("nan"), "excess": float("nan"), "wins": 0}
+            continue
+        excess = done[f"{name}_return"] - done["benchmark_return"]
+        out[name] = {"months": len(done), "mean": float(done[f"{name}_return"].mean()),
+                     "excess": float(excess.mean()), "wins": int((excess > 0).sum())}
+    return out

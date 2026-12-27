@@ -81,6 +81,10 @@ El Excel lleva tu número de cuenta: `.gitignore` excluye los `.xlsx`.
 - **Movimientos:** compras, ventas, dividendos, comisiones, splits y posiciones iniciales. Se
   importan y exportan en CSV. No se editan: se anulan y se apuntan de nuevo.
 - **Decisión del mes:** datos, intuición, propuesta y compra, en ese orden.
+- **Resultados:** rentabilidad de tu cartera desde el primer movimiento frente al ETF, con un mínimo
+  de dos años cerrados en el gráfico. Puedes quitar compañías para ver el resto sin ellas. Además compara a 12 meses tu intuición, la propuesta, lo que compraste y el ETF de
+  referencia. Antes de cumplirse el plazo muestra resultados provisionales, que no entran en las
+  medias.
 
 Con la web abierta, los datos se descargan solos al empezar el mes o si tienen más de siete días.
 La propuesta nunca se genera sola.
@@ -347,7 +351,8 @@ decisión. Eso permite usarla igual en real y en las simulaciones.
   comprado.
 - `add_movements()` y `void()` apuntan y anulan movimientos sin tocar lo ya escrito.
 - `snapshot_bundle()` guarda en Parquet lo que se sabía al decidir, con hash de cada tabla.
-- `journal_scorecard()` compara tu intuición, la propuesta y la referencia a 12 meses.
+- `journal_scorecard()` compara tu intuición, la propuesta, lo comprado y la referencia a 12
+  meses, y `scorecard_summary()` resume los meses completos.
 
 ### Salida e integración
 
@@ -375,6 +380,14 @@ se escapa, de modo que el texto del LLM no puede inyectar código en la página.
 - `build()` valida lo que llega del formulario o del CSV.
 - `compute_book()` reproduce los movimientos por fecha y calcula posiciones, coste y ganancia por
   FIFO. Rechaza vender lo que no se tenía.
+
+#### `performance.py`
+
+**Objetivo:** medir la cartera real a lo largo del tiempo.
+
+- `compute_performance()` calcula la rentabilidad mes a mes con Dietz modificado, para que aportar o
+  retirar dinero no parezca ganancia, y la compara con la referencia.
+- Los valores sin precio quedan fuera del cálculo, y la web lo avisa.
 
 #### `broker.py`
 
@@ -455,9 +468,10 @@ el sistema no debería encontrar ventaja.
 | `tests/test_point_in_time.py` | Alterar el futuro no cambia decisiones pasadas | 7 |
 | `tests/test_decision.py` | Órdenes, costes, límites, umbral, compuerta y pureza de `decide()` | 16 |
 | `tests/test_layers.py` | Capas de señal, estadística, contrato, fuentes, texto y configuración | 25 |
-| `tests/test_flow.py` | Registro, LLM, informe, ciclo de comandos y placebo sin señal | 12 |
+| `tests/test_flow.py` | Registro, LLM, informe, ciclo de comandos y placebo sin señal | 15 |
 | `tests/test_realdata.py` | Divisas, splits, fechas de publicación, acumulación, calidad, FRED y ciclo con datos reales | 19 |
-| `tests/test_web.py` | Movimientos, FIFO, CSV, seguridad y mes completo por la web | 34 |
+| `tests/test_web.py` | Movimientos, FIFO, CSV, seguridad y mes completo por la web | 36 |
+| `tests/test_performance.py` | Rentabilidad de la cartera: aportaciones, splits, ventana mínima y huecos | 7 |
 | `tests/test_access.py` | Clave, sesiones, intentos y acceso desde la red | 11 |
 | `tests/test_broker.py` | Excel de ING: importes, posiciones previas y repetición | 9 |
 | `tests/fake_market.py` | Simula las respuestas de `yfinance` para probar sin red | — |
