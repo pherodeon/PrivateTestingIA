@@ -102,10 +102,12 @@ def compute_performance(movements: Iterable[Movement], close: pd.DataFrame, tri:
     for m, shares in zip(moves, _adjusted_shares(moves)):
         by_month.setdefault(_month_end(m.date), []).append((m, shares))
 
+    traded = sorted({m.ticker for m in moves if m.ticker})
+    table = prices[traded].to_dict("index")
     held: dict[str, float] = {}
 
     def value_at(t: pd.Timestamp) -> float:
-        return sum(n * float(prices.loc[t, k]) for k, n in held.items() if n > EPS)
+        return sum(n * table[t][k] for k, n in held.items() if n > EPS)
 
     growth, previous = {start: 1.0}, start
     values: dict[pd.Timestamp, float] = {}
@@ -125,7 +127,7 @@ def compute_performance(movements: Iterable[Movement], close: pd.DataFrame, tri:
             elif m.type == "venta":
                 held[m.ticker] = held.get(m.ticker, 0.0) - shares
             # Un alta no pasa por tu cuenta: entra a precio de mercado, sin ganar ni perder.
-            flow = shares * float(prices.loc[t, m.ticker]) if m.type == "alta" else -m.cash
+            flow = shares * table[t][m.ticker] if m.type == "alta" else -m.cash
             net += flow
             weighted += flow * (t.day - int(m.date[8:10])) / t.day
             paid_in += max(flow, 0.0)

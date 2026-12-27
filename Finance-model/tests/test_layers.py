@@ -241,3 +241,16 @@ def test_example_config_loads():
     assert cfg.bank.monthly_amount_eur > 0 and not cfg.bank.confirmed
     assert isinstance(cfg.macro.growth[0], tuple)
     assert cfg.rules.sector_caps["Utilities"] == pytest.approx(0.10)
+
+
+@pytest.mark.parametrize("rule", ['["AAA"]', "{ include = [] }", '{ only = ["AAA"] }',
+                                  '{ include = ["A"], exclude = ["B"] }', '{ include = "AAA" }'])
+def test_result_groups_are_validated(tmp_path, rule):
+    path = tmp_path / "c.toml"
+    path.write_text(f'[results.groups]\nMal = {rule}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="Mal"):
+        load_config(path)
+    path.write_text("[results.groups]\n" + "\n".join(
+        f'g{i} = {{ include = ["A"] }}' for i in range(7)), encoding="utf-8")
+    with pytest.raises(ValueError, match="máximo 6"):
+        load_config(path)

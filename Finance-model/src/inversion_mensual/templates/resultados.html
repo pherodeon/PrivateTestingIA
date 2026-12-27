@@ -1,38 +1,47 @@
 {% extends "base.html" %}{% block title %}Resultados{% endblock %}
 {% block body %}
 <h1>Resultados</h1>
+{% if not error %}
 {% if unpriced %}<div class="box">No hay precios de {{ benchmark }}, así que no se puede comparar con el ETF. Añádelo a <code>universo.csv</code> o corrige <code>benchmark_ticker</code> en <code>config.toml</code>, y actualiza los datos.</div>{% endif %}
 
-<h2 id="cartera">Tu cartera desde el principio</h2>
-{% if (chart and filters|length > 1) or removed %}<nav class="filters" aria-label="Compañías incluidas"><span class="muted small">Pulsa una compañía para quitarla o devolverla:</span>
-{% for f in filters %}<a href="{{ f.href }}"{% if f.name %} title="{{ f.name }}"{% endif %}{% if not f.on %} class="off"{% endif %} aria-label="{{ 'Quitar' if f.on else 'Volver a incluir' }} {{ f.name or f.ticker }}">{{ "✓" if f.on else "+" }} <span>{{ f.ticker }}</span></a>{% endfor %}
-{% if removed %}<a class="all" href="/resultados#cartera">Incluir todas</a>{% endif %}</nav>{% endif %}
-{% if chart %}{% set now = chart[-1] %}
+<h2>Tu cartera desde el principio</h2>
+{% if months %}{% set now = months[-1] %}{% set all = series[0] %}{% set groups = series[2:] %}
 <div class="grid">
-  <div class="card"><span>{{ own }}, desde {{ history.start.strftime('%Y-%m')|month }}</span><strong>{{ now.portfolio|pct }}</strong><div class="small muted">Valor: {{ now.value|eur }}</div></div>
-  <div class="card"><span>{{ benchmark }}, mismo periodo</span><strong>{{ now.benchmark|pct }}</strong><div class="small muted">Con dividendos, sin comisiones</div></div>
-  <div class="card"><span>Diferencia con el ETF</span>{% if now.benchmark is none %}<strong>—</strong>{% else %}{% set gap = now.portfolio - now.benchmark %}<strong class="{{ 'bad' if gap < 0 else 'good' }}">{{ gap|pct }}</strong><div class="small muted">{{ "Va por detrás del ETF" if gap < 0 else "Va por delante del ETF" }}</div>{% endif %}</div>
+  <div class="card"><span>Tu cartera, desde {{ all.since|month }}</span><strong>{{ all.total|pct }}</strong><div class="small muted">Valor: {{ all.value|eur }}</div></div>
+  <div class="card"><span>{{ benchmark }}, mismo periodo</span><strong>{{ all.benchmark|pct }}</strong><div class="small muted">Con dividendos, sin comisiones</div></div>
+  <div class="card"><span>Diferencia con el ETF</span>{% if all.gap is none %}<strong>—</strong>{% else %}<strong class="{{ 'bad' if all.gap < 0 else 'good' }}">{{ all.gap|pct }}</strong><div class="small muted">{{ "Va por detrás del ETF" if all.gap < 0 else "Va por delante del ETF" }}</div>{% endif %}</div>
 </div>
 {% if history.excluded %}<div class="box" style="margin-top:16px">Faltan precios de <b>{{ history.excluded|join(", ") }}</b>: sus compras, ventas y dividendos no cuentan aquí. Comprueba que estén en <code>universo.csv</code> y pulsa «Actualizar datos» en <a href="/decision">Decisión del mes</a>.</div>{% endif %}
 {% if history.stale %}<div class="box" style="margin-top:16px">Sin precio reciente de <b>{{ history.stale|join(", ") }}</b>: se usa el último conocido.</div>{% endif %}
 <div class="card viz" style="margin-top:16px">
-  <div class="row small" aria-hidden="true"><span><i class="key own"></i>{{ own }}</span><span><i class="key ref"></i>{{ benchmark }}</span></div>
-  <div id="chart" tabindex="0" role="img" aria-label="Rentabilidad acumulada de {{ own }} ({{ now.portfolio|pct }}) y de {{ benchmark }} ({{ now.benchmark|pct }}). Usa las flechas para recorrer los meses; los datos están en la tabla."></div>
+  <div class="row small" aria-hidden="true">{% for s in series %}<span><i class="key s{{ loop.index }}"></i>{{ s.name }}</span>{% endfor %}</div>
+  <div id="chart" tabindex="0" role="img" aria-label="Rentabilidad acumulada de {{ series|map(attribute='name')|join(', ') }}. Usa las flechas para recorrer los meses; los datos están en las tablas."></div>
   <div id="tip" role="status" hidden></div>
 </div>
-<p class="small muted">Rentabilidad acumulada desde {{ history.start.strftime('%Y-%m')|month }}. Meter o sacar dinero no cuenta como ganancia. Tu cartera incluye dividendos netos, comisiones e impuestos apuntados.
-{% if removed %}Se calcula como si nunca hubieras tenido {{ removed|join(", ") }}.{% endif %}
+<p class="small muted">Rentabilidad acumulada. Meter o sacar dinero no cuenta como ganancia. Tu cartera incluye dividendos netos, comisiones e impuestos apuntados.
 {% if history.closed_months < min_history %}Llevas {{ history.closed_months }} meses cerrados: hasta llegar a {{ min_history }}, el gráfico empieza antes y ese tramo muestra solo el ETF.{% endif %}
 {% if not now.closed %}{{ now.label|capitalize }} aún no ha cerrado.{% endif %}</p>
 
-<div class="scroll"><table><thead><tr><th class="l">Año</th><th>{{ own }}</th><th>{{ benchmark }}</th><th>Valor al final</th></tr></thead><tbody>
-{% for y in years %}<tr><td class="l">{{ y.year }}{% if not y.closed %} <span class="muted">en curso</span>{% elif not y.complete %} <span class="muted">{{ y.months }} meses</span>{% endif %}</td><td>{{ y.portfolio|pct }}</td><td>{{ y.benchmark|pct }}</td><td>{{ y.value|eur }}</td></tr>{% endfor %}
+{% if groups %}<h3>Por grupos</h3>
+<div class="scroll"><table><thead><tr><th class="l">Grupo</th><th class="l">Desde</th><th>Rentabilidad</th><th>{{ benchmark }}, mismo periodo</th><th>Diferencia</th><th>Valor</th></tr></thead><tbody>
+{% for s in [all] + groups %}<tr><td class="l"><i class="key s{{ 1 if loop.first else loop.index + 1 }}"></i> {{ s.name }}{% if s.unknown %}<br><span class="muted small">Sin movimientos: {{ s.unknown[:5]|join(", ") }}{% if s.unknown|length > 5 %} y {{ s.unknown|length - 5 }} más{% endif %}</span>{% endif %}</td>
+{% if s.since %}<td class="l">{{ s.since|month }}</td><td>{{ s.total|pct }}</td><td>{{ s.benchmark|pct }}</td><td{% if s.gap is not none %} class="{{ 'bad' if s.gap < 0 else 'good' }}"{% endif %}>{{ s.gap|pct }}</td><td>{{ s.value|eur }}</td>{% else %}<td class="l muted" colspan="5">Sin movimientos con precio</td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">Cada línea empieza en 0 % con su primera compra. Para juzgar un grupo que empezó más tarde, usa la columna del mismo periodo. Los grupos se definen en <code>config.toml</code>, en <code>[results.groups]</code>.</p>
+{% else %}<details style="margin:0 0 16px"><summary>Ver grupos de valores en líneas separadas</summary>
+<p class="small">Añade esto a <code>config.toml</code>, con tus nombres y tickers, y recarga la página:</p>
+<pre class="card scroll small">[results.groups]
+"Sin Endesa" = { exclude = ["ELE.MC"] }
+"Bancos" = { include = ["SAN.MC", "BBVA.MC"] }</pre></details>{% endif %}
+
+<h3>Por año</h3>
+<div class="scroll"><table><thead><tr><th class="l">Año</th>{% for s in series %}<th>{{ s.name }}</th>{% endfor %}<th>Valor de la cartera</th></tr></thead><tbody>
+{% for y in years %}<tr><td class="l">{{ y.year }}{% if not y.closed %} <span class="muted">en curso</span>{% elif not y.complete %} <span class="muted">{{ y.months }} meses</span>{% endif %}</td>{% for s in series %}<td>{{ s.years.get(y.year)|pct }}</td>{% endfor %}<td>{{ y.value|eur }}</td></tr>{% endfor %}
 </tbody></table></div>
 <details style="margin-top:12px"><summary>Ver todos los meses</summary>
-<div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Cierre</th><th>{{ own }}, acumulado</th><th>{{ benchmark }}, acumulado</th><th>Valor</th></tr></thead><tbody>
-{% for p in chart|reverse %}<tr><td class="l">{{ p.label }}{% if not p.closed %} <span class="muted">en curso</span>{% endif %}</td><td>{{ p.portfolio|pct }}</td><td>{{ p.benchmark|pct }}</td><td>{{ p.value|eur }}</td></tr>{% endfor %}
+<div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Cierre, acumulado</th>{% for s in series %}<th>{{ s.name }}</th>{% endfor %}<th>Valor de la cartera</th></tr></thead><tbody>
+{% for p in months|reverse %}{% set i = loop.revindex0 %}<tr><td class="l">{{ p.label }}{% if not p.closed %} <span class="muted">en curso</span>{% endif %}</td>{% for s in series %}<td>{{ s["values"][i]|pct }}</td>{% endfor %}<td>{{ p.value|eur }}</td></tr>{% endfor %}
 </tbody></table></div></details>
-{% elif removed %}<div class="card"><p>No queda ninguna compañía con precios que dibujar. Vuelve a incluir alguna.</p></div>
 {% elif history.excluded %}<div class="card"><p>No hay precios de {{ history.excluded|join(", ") }}. Actualiza los datos en <a href="/decision">Decisión del mes</a>.</p></div>
 {% else %}<div class="card"><p>Hacen falta movimientos y precios descargados para dibujar la evolución.</p>
 <a class="button" href="/movimientos">Ir a Movimientos</a></div>{% endif %}
@@ -63,21 +72,17 @@ Los meses provisionales no entran en las medias. Un «—» indica que no hay da
 {% if rows|selectattr("stale")|list %}<p class="small muted">* Sin precio reciente: se usa el último conocido. El valor puede haber dejado de cotizar o haber fallado su descarga.</p>{% endif %}
 {% else %}<div class="card"><p>Todavía no hay propuestas que comparar. Los primeros resultados provisionales salen al mes siguiente de la primera.</p>
 <a class="button" href="/decision">Ir a la decisión del mes</a></div>{% endif %}
+{% endif %}
 {% endblock %}
 {% block script %}
-<style>
-.filters { align-items:center; gap:8px; margin:0 0 14px; }
-.filters .small { flex-basis:100%; }
-.filters a { padding:5px 12px; border:1px solid var(--field); border-radius:99px; color:var(--ink); font-size:.9rem; }
-.filters a.off { color:var(--muted); border-style:dashed; } .filters a.off span { text-decoration:line-through; }
-.filters a.all { border-color:transparent; color:var(--accent); text-decoration:underline; }
-</style>
-{% if chart %}<style>
-.viz { position:relative; --own:#257de0; --ref:#f47230; }
-@media (prefers-color-scheme: dark) { .viz { --own:#338ced; --ref:#e76624; } }
+{% if months %}<style>
+.viz { position:relative; }
+:root { --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647; }
+@media (prefers-color-scheme: dark) { :root { --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; } }
 .viz > .row span { display:inline-flex; align-items:center; gap:6px; }
-.key { display:inline-block; width:16px; height:2px; border-radius:1px; }
-.own { background:var(--own); } .ref { background:var(--ref); }
+.key { display:inline-block; width:16px; height:3px; border-radius:2px; vertical-align:middle; }
+{% for s in series %}.s{{ loop.index }} { background:var(--s{{ loop.index }}); } {% endfor %}
+
 #chart svg { display:block; width:100%; height:300px; touch-action:pan-y; }
 #chart text { fill:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
 #chart text.end { fill:var(--ink); font-weight:600; }
@@ -85,17 +90,15 @@ Los meses provisionales no entran en las medias. Un «—» indica que no hay da
   border-radius:8px; padding:8px 12px; font-size:.85rem; box-shadow:0 4px 14px rgb(0 0 0 / .18); white-space:nowrap; }
 #tip p { margin:0; display:flex; align-items:center; gap:6px; }
 </style>
-<script type="application/json" id="points">{{ chart|tojson }}</script>
+<script type="application/json" id="points">{{ {"months": months, "series": chart_series}|tojson }}</script>
 <script>
 (() => {
-  const data = JSON.parse(document.getElementById("points").textContent);
-  const benchmark = {{ benchmark|tojson }};
+  const { months: data, series } = JSON.parse(document.getElementById("points").textContent);
   const box = document.getElementById("chart"), tip = document.getElementById("tip");
   const H = 300, top = 16, bottom = 28, left = 52, right = 64;
   const pct = (v, d = 1) => (v > 0 ? "+" : "") + (v * 100).toLocaleString("es-ES",
     { minimumFractionDigits: d, maximumFractionDigits: d }) + " %";
   const eur = v => v.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
-  const series = [["portfolio", "--own", {{ own|tojson }}], ["benchmark", "--ref", benchmark]];
   let current = null, geo = null;
 
   function add(parent, tag, attrs, text) {
@@ -109,7 +112,7 @@ Los meses provisionales no entran en las medias. Un «—» indica que no hay da
     if (!W) return;
     box.replaceChildren();
     const svg = add(box, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
-    const all = data.flatMap(p => [p.portfolio, p.benchmark]).filter(v => v !== null).concat(0);
+    const all = series.flatMap(s => s.values).filter(v => v !== null).concat(0);
     const lo = Math.min(...all), hi = Math.max(...all), rough = (hi - lo || .1) / 5;
     const power = 10 ** Math.floor(Math.log10(rough));
     const step = [1, 2, 5, 10].map(n => n * power).find(n => n >= rough);
@@ -129,27 +132,32 @@ Los meses provisionales no entran en las medias. Un «—» indica que no hay da
         add(svg, "text", { x: x(i), y: H - 8, "text-anchor": "middle" },
           `${String(p.month).padStart(2, "0")}/${String(p.year).slice(2)}`);
     });
-    const begin = data.findIndex(p => p.portfolio !== null);
+    const begin = series[0].values.findIndex(v => v !== null);
     if (begin > 0) {
       add(svg, "line", { x1: x(begin), x2: x(begin), y1: top, y2: H - bottom, stroke: "var(--field)" });
       add(svg, "text", { x: x(begin) + 6, y: top + 10 }, "Empieza tu cartera");
     }
     const cross = add(svg, "line", { y1: top, y2: H - bottom, stroke: "var(--muted)", visibility: "hidden" });
     const ends = [], dots = [];
-    for (const [key, color] of series.slice().reverse()) {
-      const pts = data.map((p, i) => p[key] === null ? null : [x(i), y(p[key])]).filter(Boolean);
+    // Se dibuja de atrás adelante para que tu cartera quede encima.
+    for (let n = series.length - 1; n >= 0; n--) {
+      const values = series[n].values, color = `var(--s${n + 1})`;
+      const pts = values.map((v, i) => v === null ? null : [x(i), y(v)]).filter(Boolean);
       if (!pts.length) continue;
       add(svg, "polyline", { points: pts.map(p => p.join()).join(" "), fill: "none",
-        stroke: `var(${color})`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+        stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
       const [cx, cy] = pts[pts.length - 1];
-      add(svg, "circle", { cx, cy, r: 4, fill: `var(${color})`, stroke: "var(--card)", "stroke-width": 2 });
-      ends.push([cy, data[data.length - 1][key]]);
-      dots.push([key, add(svg, "circle", { r: 4, fill: `var(${color})`, stroke: "var(--card)",
+      add(svg, "circle", { cx, cy, r: 4, fill: color, stroke: "var(--card)", "stroke-width": 2 });
+      ends.unshift([cy, values[values.length - 1]]);
+      dots.push([n, add(svg, "circle", { r: 4, fill: color, stroke: "var(--card)",
         "stroke-width": 2, visibility: "hidden" })]);
     }
-    // Si las dos líneas acaban juntas, las cifras se leen en las tarjetas y al pasar el ratón.
-    if (ends.length < 2 || Math.abs(ends[0][0] - ends[1][0]) >= 16)
-      for (const [cy, v] of ends) add(svg, "text", { x: W - right + 10, y: cy + 4, class: "end" }, pct(v));
+    // Una cifra que pisaría a otra no se escribe: está en la tabla y al pasar el ratón.
+    const used = [];
+    for (const [cy, v] of ends) if (used.every(other => Math.abs(other - cy) >= 16)) {
+      used.push(cy);
+      add(svg, "text", { x: W - right + 10, y: cy + 4, class: "end" }, pct(v));
+    }
     geo = { W, x, y, cross, dots };
     if (current !== null) show(current);
   }
@@ -158,19 +166,21 @@ Los meses provisionales no entran en las medias. Un «—» indica que no hay da
     const p = data[current], px = geo.x(current);
     geo.cross.setAttribute("x1", px); geo.cross.setAttribute("x2", px);
     geo.cross.setAttribute("visibility", "visible");
-    for (const [key, dot] of geo.dots) {
-      dot.setAttribute("visibility", p[key] === null ? "hidden" : "visible");
-      if (p[key] !== null) { dot.setAttribute("cx", px); dot.setAttribute("cy", geo.y(p[key])); }
+    for (const [n, dot] of geo.dots) {
+      const v = series[n].values[current];
+      dot.setAttribute("visibility", v === null ? "hidden" : "visible");
+      if (v !== null) { dot.setAttribute("cx", px); dot.setAttribute("cy", geo.y(v)); }
     }
     const line = (...parts) => { const row = document.createElement("p"); row.append(...parts); return row; };
     const strong = text => { const b = document.createElement("b"); b.textContent = text; return b; };
     tip.replaceChildren(line(p.label + (p.closed ? "" : " (en curso)")));
-    for (const [key, , name] of series) if (p[key] !== null) {
+    series.forEach((s, n) => {
+      if (s.values[current] === null) return;
       const mark = document.createElement("i");
-      mark.className = "key " + (key === "portfolio" ? "own" : "ref");
-      tip.append(line(mark, strong(pct(p[key])), name));
-    }
-    if (p.value !== null) tip.append(line("Valor: ", strong(eur(p.value))));
+      mark.className = `key s${n + 1}`;
+      tip.append(line(mark, strong(pct(s.values[current])), s.name));
+    });
+    if (p.value !== null) tip.append(line("Valor de la cartera: ", strong(eur(p.value))));
     tip.hidden = false;
     const at = box.offsetLeft + px;
     tip.style.top = box.offsetTop + 24 + "px";

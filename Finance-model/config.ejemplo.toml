@@ -58,3 +58,9 @@ model = ""
 prices_start = "2012-01-01"
 annual_lag_days = 120         # Cuentas anuales visibles como tarde 120 días tras el cierre.
 request_pause_s = 0.5         # Súbelo si Yahoo empieza a rechazar peticiones.
+
+# Líneas extra en la pestaña Resultados, hasta seis. No influyen en la propuesta.
+# include: solo esos valores. exclude: toda la cartera menos esos, también lo que compres después.
+[results.groups]
+# "Sin Endesa" = { exclude = ["ELE.MC"] }
+# "Bancos" = { include = ["SAN.MC", "BBVA.MC"] }

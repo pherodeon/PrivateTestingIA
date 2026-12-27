@@ -208,24 +208,39 @@ def test_results_page(client, tmp_path):
     assert "No hay precios de OTRO" in client.get("/resultados").text
 
 
-def test_results_without_a_company(client, tmp_path):
+def test_results_groups_have_their_own_line(client, tmp_path):
     client.post("/movimientos", data=form(type="inicial", date="2025-01-10"))
-    client.post("/movimientos", data=form(type="inicial", date="2025-01-10", ticker="BBB.MC"))
+    client.post("/movimientos", data=form(date="2025-02-28", ticker="BBB.MC", price="10", fee="0"))
+    client.post("/movimientos", data=form(type="comision", date="2025-02-28", ticker="",
+                                          amount="50"))
     (tmp_path / "datos").mkdir()
     pd.DataFrame([
         {"date": pd.Timestamp(d), "ticker": k, "close": v, "tri": v}
-        for k, values in {"AAA.MC": (10, 30), "BBB.MC": (10, 11)}.items()
-        for d, v in zip(("2024-12-31", "2025-01-31"), values)
+        for k, values in {"AAA.MC": (10, 30, 30, 30), "BBB.MC": (10, 10, 10, 11),
+                          "ETF": (100, 200, 200, 210)}.items()
+        for d, v in zip(("2024-12-31", "2025-01-31", "2025-02-28", "2025-03-31"), values)
     ]).to_parquet(tmp_path / "datos" / "prices.parquet")
-    assert "<strong>+105,0%</strong>" in client.get("/resultados").text
+    config = tmp_path / "config.toml"
+    config.write_text('[rules]\nbenchmark_ticker = "ETF"\n', encoding="utf-8")
+    assert "Ver grupos de valores" in client.get("/resultados").text
 
-    text = client.get("/resultados?sin=AAA.MC").text
-    assert "<strong>+10,0%</strong>" in text and "Tu cartera sin AAA.MC" in text
-    assert 'href="/resultados#cartera"' in text  # Pulsarla otra vez la devuelve.
-    assert 'href="/resultados?sin=AAA.MC&amp;sin=BBB.MC#cartera"' in text
-    text = client.get("/resultados?sin=AAA.MC&sin=BBB.MC").text
-    assert "No queda ninguna compañía" in text and "Incluir todas" in text
-    assert "<script>x" not in client.get("/resultados?sin=<script>x").text
+    config.write_text('[rules]\nbenchmark_ticker = "ETF"\n[results.groups]\n'
+                      '"Sin A" = { exclude = ["aaa.mc"] }\n"Solo A" = { include = ["AAA.MC"] }\n'
+                      '"Errata" = { include = ["ZZZ"] }\n', encoding="utf-8")
+    text = client.get("/resultados").text
+    points = json.loads(text.split('id="points">')[1].split("</script>")[0])
+    lines = {s["name"]: s["values"][-4:] for s in points["series"]}
+    assert list(lines) == ["Tu cartera", "ETF", "Sin A", "Solo A", "Errata"]
+    # La comisión general solo resta en el total. «Sin A» empieza con su primera compra.
+    assert lines["Solo A"] == pytest.approx([0, 2, 2, 2])
+    assert lines["Sin A"][0] is None and lines["Sin A"][1:] == pytest.approx([0, 0, 0.1])
+    assert lines["Errata"] == [None] * 4 and "Sin movimientos: ZZZ" in text
+    row = text.split("</i> Sin A")[1].split("</tr>")[0]
+    assert "enero de 2025" in row and "+10,0%" in row and "+5,0%" in row
+
+    config.write_text('[results.groups]\n"Mal" = ["AAA.MC"]\n', encoding="utf-8")
+    answer = client.get("/resultados")
+    assert answer.status_code == 400 and "Revisa config.toml" in answer.text
 
 
 def test_add_to_universe(client, tmp_path):

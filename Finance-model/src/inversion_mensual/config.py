@@ -130,6 +130,29 @@ class DataConfig:
     dividends_missing_as_zero: bool = True
 
 
+MAX_GROUPS = 6  # Con la cartera y la referencia, ocho líneas: más no se distinguen.
+
+
+@dataclass(frozen=True)
+class ResultsConfig:
+    """Grupos de valores que la web dibuja como líneas separadas. No influyen en la decisión."""
+
+    # Nombre -> {"include": [...]} (solo esos) o {"exclude": [...]} (todos menos esos).
+    groups: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if len(self.groups) > MAX_GROUPS:
+            raise ValueError(f"[results.groups]: máximo {MAX_GROUPS} grupos y hay "
+                             f"{len(self.groups)}")
+        for name, rule in self.groups.items():
+            if (not isinstance(rule, dict) or len(rule) != 1
+                    or not set(rule) <= {"include", "exclude"}
+                    or not all(isinstance(v, list) and v and all(isinstance(t, str) for t in v)
+                               for v in rule.values())):
+                raise ValueError(f"[results.groups] «{name}»: usa "
+                                 '{ include = ["TICKER"] } o { exclude = ["TICKER"] }')
+
+
 @dataclass(frozen=True)
 class Config:
     bank: BankConfig = field(default_factory=BankConfig)
@@ -141,6 +164,7 @@ class Config:
     blend: BlendConfig = field(default_factory=BlendConfig)
     llm: LlmConfig = field(default_factory=LlmConfig)
     data: DataConfig = field(default_factory=DataConfig)
+    results: ResultsConfig = field(default_factory=ResultsConfig)
 
 
 def _freeze(value: Any) -> Any:

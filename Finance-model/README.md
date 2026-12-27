@@ -82,9 +82,17 @@ El Excel lleva tu número de cuenta: `.gitignore` excluye los `.xlsx`.
   importan y exportan en CSV. No se editan: se anulan y se apuntan de nuevo.
 - **Decisión del mes:** datos, intuición, propuesta y compra, en ese orden.
 - **Resultados:** rentabilidad de tu cartera desde el primer movimiento frente al ETF, con un mínimo
-  de dos años cerrados en el gráfico. Puedes quitar compañías para ver el resto sin ellas. Además compara a 12 meses tu intuición, la propuesta, lo que compraste y el ETF de
+  de dos años cerrados en el gráfico. Los grupos de valores que definas salen en líneas aparte. Además compara a 12 meses tu intuición, la propuesta, lo que compraste y el ETF de
   referencia. Antes de cumplirse el plazo muestra resultados provisionales, que no entran en las
   medias.
+
+Los grupos se definen en `config.toml`, hasta seis. Basta con recargar la página tras guardarlo:
+
+```toml
+[results.groups]
+"Sin Endesa" = { exclude = ["ELE.MC"] }           # Todo menos eso, también lo que compres después
+"Bancos" = { include = ["SAN.MC", "BBVA.MC"] }    # Solo esos
+```
 
 Con la web abierta, los datos se descargan solos al empezar el mes o si tienen más de siete días.
 La propuesta nunca se genera sola.
@@ -467,7 +475,7 @@ el sistema no debería encontrar ventaja.
 | `tests/conftest.py` | Crea los datos de prueba y una configuración rápida | — |
 | `tests/test_point_in_time.py` | Alterar el futuro no cambia decisiones pasadas | 7 |
 | `tests/test_decision.py` | Órdenes, costes, límites, umbral, compuerta y pureza de `decide()` | 16 |
-| `tests/test_layers.py` | Capas de señal, estadística, contrato, fuentes, texto y configuración | 25 |
+| `tests/test_layers.py` | Capas de señal, estadística, contrato, fuentes, texto y configuración | 30 |
 | `tests/test_flow.py` | Registro, LLM, informe, ciclo de comandos y placebo sin señal | 15 |
 | `tests/test_realdata.py` | Divisas, splits, fechas de publicación, acumulación, calidad, FRED y ciclo con datos reales | 19 |
 | `tests/test_web.py` | Movimientos, FIFO, CSV, seguridad y mes completo por la web | 36 |

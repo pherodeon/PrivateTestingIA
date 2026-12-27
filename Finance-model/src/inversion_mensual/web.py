@@ -47,6 +47,7 @@ from .ledger import EMOTIONS, Ledger, LedgerError, journal_scorecard, scorecard_
 from .movements import (
     KINDS,
     TICKER,
+    Movement,
     MovementError,
     build,
     compute_book,
@@ -55,7 +56,7 @@ from .movements import (
     quarter_trades,
     to_csv,
 )
-from .performance import compute_performance
+from .performance import Performance, compute_performance
 
 log = logging.getLogger("inversion_mensual.web")
 MAX_CSV_BYTES = 2_000_000
@@ -234,6 +235,37 @@ def position_rows(paths: Paths, book: Any, names: dict[str, str]) -> dict[str, A
             "gain": sum(gains) if gains else None,
             "uncosted": [r["ticker"] for r in rows if r["uncosted"]],
             "unpriced": len(rows) - len(priced), "data_month": data_month}
+
+
+# --- Líneas de resultados -----------------------------------------------------------------
+
+def group_movements(movements: list[Movement], rule: dict[str, list[str]]) -> list[Movement]:
+    """Movimientos del grupo. Las comisiones sin valor asociado solo cuentan en el total."""
+    include = "include" in rule
+    tickers = {t.strip().upper() for t in rule["include" if include else "exclude"]}
+    return [m for m in movements if m.ticker and (m.ticker in tickers) == include]
+
+
+def group_unknown(movements: list[Movement], rule: dict[str, list[str]]) -> list[str]:
+    """Tickers del grupo que nunca has tenido: suelen ser erratas."""
+    owned = {m.ticker for m in movements}
+    return sorted({t.strip().upper() for v in rule.values() for t in v} - owned)
+
+
+def result_line(name: str, own: Performance, total: Performance,
+                unknown: list[str] | None = None) -> dict[str, Any]:
+    """Una línea del gráfico, alineada con los meses de la cartera completa."""
+    by_date = {p.date: p for p in own.points}
+    last = own.points[-1] if own.points else None
+    gap = (last.portfolio - last.benchmark
+           if last and last.portfolio is not None and last.benchmark is not None else None)
+    return {"name": name, "unknown": unknown or [], "gap": gap,
+            "values": [by_date[p.date].portfolio if p.date in by_date else None
+                       for p in total.points],
+            "years": {y["year"]: y["portfolio"] for y in own.years()},
+            "since": own.start.strftime("%Y-%m") if last else "",
+            "total": last.portfolio if last else None,
+            "benchmark": last.benchmark if last else None, "value": last.value if last else None}
 
 
 # --- Aplicación ---------------------------------------------------------------------------
@@ -569,34 +601,39 @@ def create_app(root: str | Path, auto_update: bool = False, network: bool = Fals
     @app.get("/resultados", response_class=HTMLResponse)
     def results(request: Request):
         updated = last_update(paths)
-        benchmark = config().rules.benchmark_ticker
+        try:
+            cfg = config()
+        except ValueError as error:  # Se edita a mano: mejor explicar el fallo que un error 500.
+            return page(request, "resultados.html", 400, tab="resultados",
+                        error=f"Revisa config.toml. {error}")
+        benchmark = cfg.rules.benchmark_ticker
         close, tri = price_matrices(paths)
         ledger, asof = Ledger(paths.ledger), updated or date.today()
         movements = [m for _, m in ledger.movements()]
-        owned = sorted({m.ticker for m in movements if m.ticker})
-        removed = [t for t in owned if t in request.query_params.getlist("sin")]
-        history = compute_performance([m for m in movements if m.ticker not in removed], close,
-                                      tri, benchmark, asof, MIN_HISTORY_MONTHS)
-        names = universe_names(paths)
-        filters = []
-        for ticker in (t for t in owned if t not in history.excluded):
-            out = [t for t in owned if (t in removed) != (t == ticker)]  # Al pulsar, cambia.
-            query = urlencode([("sin", t) for t in out])
-            filters.append({"ticker": ticker, "name": names.get(ticker, ""),
-                            "on": ticker not in removed,
-                            "href": f"/resultados{'?' + query if query else ''}#cartera"})
-        chart = [{"label": f"{MONTHS[p.date.month - 1]} de {p.date.year}",
-                  "year": p.date.year, "month": p.date.month, "portfolio": p.portfolio,
-                  "benchmark": p.benchmark, "value": p.value, "closed": p.closed}
-                 for p in history.points]
+
+        def measure(moves: list[Any]) -> Any:
+            return compute_performance(moves, close, tri, benchmark, asof, MIN_HISTORY_MONTHS)
+
+        history = measure(movements)
+        series = [result_line("Tu cartera", history, history)]
+        if history.points:
+            series.append({"name": benchmark, "values": [p.benchmark for p in history.points],
+                           "years": {y["year"]: y["benchmark"] for y in history.years()}})
+            series += [result_line(name, measure(group_movements(movements, rule)), history,
+                                   group_unknown(movements, rule))
+                       for name, rule in cfg.results.groups.items()]
+        months = [{"label": f"{MONTHS[p.date.month - 1]} de {p.date.year}",
+                   "year": p.date.year, "month": p.date.month, "value": p.value,
+                   "closed": p.closed} for p in history.points]
         card = journal_scorecard(ledger, tri, benchmark, asof=asof)
         rows = card.to_dict("records")[::-1]
         return page(request, "resultados.html", tab="resultados", rows=rows,
                     summary=scorecard_summary(card), benchmark=benchmark, updated=updated,
                     unpriced=not tri.empty and benchmark not in tri, history=history,
-                    chart=chart, years=history.years(), min_history=MIN_HISTORY_MONTHS,
-                    filters=filters, removed=removed,
-                    own="Tu cartera" + (f" sin {', '.join(removed)}" if removed else ""),
+                    months=months, series=series,
+                    chart_series=[{"name": s["name"], "values": s["values"]} for s in series],
+                    years=history.years(),
+                    min_history=MIN_HISTORY_MONTHS,
                     done=sum(r["complete"] for r in rows), horizon=12, min_months=36)
 
     @app.get("/informes/{month}", response_class=HTMLResponse)
