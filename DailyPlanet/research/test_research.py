@@ -55,3 +55,13 @@ def test_merge_needs_shared_name():
               event(2, "Acme nombra director", [0.6, 0.8])]
     merged = timeline.merge(events, ["Acme"])
     assert [len(e["items"]) for e in merged] == [2, 1]
+
+
+def test_report_has_highlights():
+    def item(source):
+        return {"date": date(2026, 1, 5), "title": "Acme buys Beta", "source": source,
+                "url": "u", "text": "", "score": 2}
+    items = [item("a"), item("b"), item("c")]
+    text = timeline.report("Acme", date(2026, 1, 1), date(2026, 1, 31), items,
+                           [{"items": items}], "Acme")
+    assert "## Hitos del periodo\n\n- **2026-01-05** · Acme buys Beta (3 medios)" in text

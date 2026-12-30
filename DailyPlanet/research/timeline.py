@@ -104,6 +104,13 @@ def report(company, start, end, items, events, rx, per_month=6, notes=()):
     volume = Counter(f"{i['date']:%Y-%m}" for i in items)
     cats = Counter(category(ev["items"][0]["title"]) for ev in events)
     lines += ["**Temas:** " + ", ".join(f"{c} ({n})" for c, n in cats.most_common()), ""]
+    top_events = sorted((e for e in events if weight(e)[0] >= 3), key=weight, reverse=True)[:10]
+    if top_events:
+        lines += ["## Hitos del periodo", ""]
+        for ev in sorted(top_events, key=lambda e: e["items"][0]["date"]):
+            first = ev["items"][0]
+            lines.append(f"- **{first['date']}** · {first['title']} ({weight(ev)[0]} medios)")
+        lines.append("")
     for month in months:
         group = [e for e in events if f"{e['items'][0]['date']:%Y-%m}" == month]
         top = sorted(sorted(group, key=weight, reverse=True)[:per_month],
