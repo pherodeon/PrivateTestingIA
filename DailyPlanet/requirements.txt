@@ -1,0 +1,10 @@
+requests
+feedparser
+beautifulsoup4
+trafilatura
+psycopg2-binary
+pgvector
+numpy
+fastembed
+python-dotenv
+pixeltable-pgserver

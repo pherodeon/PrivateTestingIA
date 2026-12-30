@@ -1,0 +1,5 @@
+;;1;;;;;;;;
+"LenName?";"IsRepe?";"Num.";"SheetName";"sub_dir";"TableName";"InputFile";"Sep";"Row";"Col";"Descripcion"
+2;1;1;"IO";"data\io";"IO";"data\io\IO.csv";";";5;2;"backup hoja IO"
+8;1;1;"RssFeeds";"data\web";"RssFeeds";"data\web\RssFeeds.csv";";";5;2;"Feeds de noticias"
+14;1;1;"WebsiteTracker";"data\web";"WebsiteTracker";"data\web\WebsiteTracker.csv";";";5;2;"Paginas que monitorizar"
