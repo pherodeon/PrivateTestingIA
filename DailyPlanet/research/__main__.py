@@ -54,6 +54,7 @@ def main():
         sys.exit("Sin noticias para esa empresa y fechas.")
 
     events = timeline.cluster(unique, embeddings.embed([i["title"] for i in unique]))
+    events = timeline.merge(events, aliases)
     text = timeline.report(a.empresa, a.desde, a.hasta, unique, events,
                            collect.pattern(aliases), a.por_mes, notes)
     out = config.BASE_DIR / "research" / "reports"

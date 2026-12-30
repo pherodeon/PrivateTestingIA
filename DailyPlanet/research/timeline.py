@@ -53,6 +53,35 @@ def cluster(items, vectors, threshold=0.70, days=4):
     return events
 
 
+GENERIC = {"the", "and", "for", "with", "why", "how", "what", "stock", "stocks", "shares", "deal",
+           "power", "energy", "nuclear", "corp", "corporation", "inc", "las", "los", "una", "del"}
+
+
+def entities(title, aliases):
+    """Nombres propios del titular, sin la empresa investigada ni palabras genericas."""
+    own = {w.lower() for a in aliases for w in a.split()}
+    return {w.lower() for w in re.findall(r"\b[A-ZÁÉÍÓÚÑ][\w&]{2,}", title)} - own - GENERIC
+
+
+def merge(events, aliases, threshold=0.55, days=4):
+    """Segunda pasada: une grupos cercanos que comparten un nombre propio poco frecuente."""
+    keys = [entities(e["items"][0]["title"], aliases) for e in events]
+    counts = Counter(k for ks in keys for k in ks)
+    common = {k for k, n in counts.items() if n > max(3, 0.2 * len(events))}
+    merged = []
+    for event, ks in zip(events, keys):
+        for target in merged:
+            if ((event["items"][0]["date"] - target["last"]).days <= days
+                    and float(event["seed"] @ target["seed"]) >= threshold
+                    and (ks & target["keys"]) - common):
+                target["items"] += event["items"]
+                target["last"] = max(target["last"], event["last"])
+                break
+        else:
+            merged.append({**event, "items": list(event["items"]), "keys": ks})
+    return merged
+
+
 def weight(event):
     """Importancia: medios distintos, despues numero de piezas y presencia en titular."""
     its = event["items"]

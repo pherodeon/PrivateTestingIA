@@ -43,3 +43,15 @@ def test_noise_keeps_events():
                   "Shell and Constellation Energy Strike a $715 Million Power Deal",
                   "Endesa sufre un ciberataque"]:
         assert not timeline.is_noise(title), title
+
+
+def test_merge_needs_shared_name():
+    def event(day, title, vector):
+        d = date(2026, 1, day)
+        return {"seed": np.array(vector), "last": d,
+                "items": [{"date": d, "title": title, "source": title, "score": 2}]}
+    events = [event(1, "Acme signs deal with Google", [1.0, 0.0]),
+              event(2, "Acme firma un acuerdo con Google", [0.6, 0.8]),
+              event(2, "Acme nombra director", [0.6, 0.8])]
+    merged = timeline.merge(events, ["Acme"])
+    assert [len(e["items"]) for e in merged] == [2, 1]
