@@ -30,3 +30,16 @@ def test_cluster_needs_similarity_and_time():
     events = timeline.cluster([item(1), item(2), item(20), item(3)],
                               [v, v, v, np.array([0.0, 1.0])])
     assert sorted(len(e["items"]) for e in events) == [1, 1, 2]
+
+
+def test_noise_keeps_events():
+    for title in ["Better Energy Play: NextEra vs. Constellation Energy",
+                  "Is Constellation Energy Stock Underperforming the Dow?",
+                  "Bernstein Adjusts Price Target on Constellation Energy to $293 From $296",
+                  "What Moved Constellation Energy Stock?"]:
+        assert timeline.is_noise(title), title
+    for title in ["Constellation Energy Stock Jumps on 20-Year Power Deal With Google",
+                  "Constellation Energy Corporation Declares Dividend",
+                  "Shell and Constellation Energy Strike a $715 Million Power Deal",
+                  "Endesa sufre un ciberataque"]:
+        assert not timeline.is_noise(title), title

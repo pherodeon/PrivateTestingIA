@@ -18,6 +18,7 @@ def main():
     p.add_argument("--por-mes", type=int, default=6)
     p.add_argument("--sin-web", action="store_true", help="solo la base de datos local")
     p.add_argument("--sin-bbdd", action="store_true", help="solo Google News")
+    p.add_argument("--con-bolsa", action="store_true", help="no filtrar opinion y cotizacion")
     a = p.parse_args()
     if a.desde > a.hasta:
         p.error("--desde es posterior a --hasta")
@@ -39,6 +40,10 @@ def main():
         before = len(items)
         items = [i for i in items if not re.search(exclude, f"{i['title']} | {i['source']}")]
         notes.append(f"- Descartados por la columna exclude de companies.csv: {before - len(items)}.")
+    if not a.con_bolsa:
+        before = len(items)
+        items = [i for i in items if not timeline.is_noise(i["title"])]
+        notes.append(f"- Descartados por opinion o cotizacion: {before - len(items)}.")
     seen, unique = set(), []
     for it in items:  # primero la BBDD: conserva el texto
         key = (it["title"].lower().strip(), it["source"].lower())

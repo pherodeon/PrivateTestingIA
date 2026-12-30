@@ -15,6 +15,17 @@ CATEGORIES = {
 }
 
 
+NOISE = (r"\bbetter (stock|buy|energy)|\bvs\.? .*\b(buy|stock|bets?)\b|\bshould you\b|"
+         r"\bis .* stock\b|stock (forecasts?|opinions)|price target|maintains .*rating|"
+         r"\bzacks\b|seasonal returns|\bwhat (moved|could|just)\b|here'?s why|"
+         r"why is .* stock|stocks? to (watch|buy)|biggest moves|(out|under)performs")
+
+
+def is_noise(title):
+    """Opinion o cotizacion, no un acontecimiento."""
+    return bool(re.search(NOISE, title, re.I))
+
+
 def category(title):
     for name, rx in CATEGORIES.items():
         if re.search(rx, title, re.I):
