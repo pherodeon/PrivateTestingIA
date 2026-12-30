@@ -36,7 +36,11 @@ def test_noise_keeps_events():
     for title in ["Better Energy Play: NextEra vs. Constellation Energy",
                   "Is Constellation Energy Stock Underperforming the Dow?",
                   "Bernstein Adjusts Price Target on Constellation Energy to $293 From $296",
-                  "What Moved Constellation Energy Stock?"]:
+                  "What Moved Constellation Energy Stock?",
+                  "Nasdaq-100 Inside the Index: Constellation Energy (CEG)",
+                  "Earnings Preview: What To Expect From Constellation Energy's Report",
+                  "How Investors May Respond To Constellation Energy Stock After Upgrades",
+                  "History Suggests a $5,000 Investment Now Will Be Worth This Much by 2028."]:
         assert timeline.is_noise(title), title
     for title in ["Constellation Energy Stock Jumps on 20-Year Power Deal With Google",
                   "Constellation Energy Corporation Declares Dividend",
