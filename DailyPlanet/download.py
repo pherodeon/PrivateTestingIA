@@ -98,7 +98,7 @@ def fetch_feed(row, seen):
         raise ValueError(f"feed sin entradas ({url})")
     out = []
     for e in feed.entries[: config.MAX_PER_FEED]:
-        link = e.get("link")
+        link = clean_url(e.get("link") or "")
         if not link or make_id(link) in seen:
             continue
         content = e.get("content") or [{}]
@@ -134,18 +134,36 @@ def fetch_page(row, seen):
     }]
 
 
+def clean_url(url):
+    """Sin fragmento (#utm_...), para no duplicar la misma noticia."""
+    return url.split("#")[0]
+
+
+def seen_urls():
+    urls = set()
+    for path in config.RAW_DIR.glob("*.jsonl"):
+        with open(path, encoding="utf-8") as f:
+            urls.update(clean_url(json.loads(line)["source_url"]) for line in f if line.strip())
+    return urls
+
+
 def seen_ids():
     ids = set()
     for path in config.RAW_DIR.glob("*.jsonl"):
         with open(path, encoding="utf-8") as f:
-            ids.update(json.loads(line)["id"] for line in f if line.strip())
+            for line in f:
+                if line.strip():
+                    rec = json.loads(line)
+                    ids.add(rec["id"])
+                    if rec["kind"] != "web":
+                        ids.add(make_id(clean_url(rec["source_url"])))
     return ids
 
 
 def run():
     config.RAW_DIR.mkdir(parents=True, exist_ok=True)
     seen = seen_ids()
-    jobs = [(fetch_feed, r, r.get("host")) for r in read_rows(config.RSS_CSV)]
+    jobs = [(fetch_feed, r, r.get("host")) for r in read_rows(config.RSS_CSV) + read_rows(config.RSS_EXTRA_CSV)]
     jobs += [(fetch_page, r, r.get("website")) for r in read_rows(config.WEB_CSV)]
 
     def work(job):

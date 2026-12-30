@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS articles (
     published_at TIMESTAMPTZ,
     embedding    vector({config.EMBEDDING_DIM})
 );
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS source TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS lang TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS downloaded_at TIMESTAMPTZ;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS ingested_files (name TEXT PRIMARY KEY);
+CREATE INDEX IF NOT EXISTS articles_published_idx ON articles (published_at);
 CREATE INDEX IF NOT EXISTS articles_embedding_idx
     ON articles USING hnsw (embedding vector_cosine_ops);
 """

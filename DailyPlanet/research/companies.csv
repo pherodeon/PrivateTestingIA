@@ -1,0 +1,13 @@
+name;aliases;exclude
+Endesa;Endesa;Liga (Femenina )?Endesa|Super ?[Cc]opa|LF Endesa|LEB|ACB|[Bb]asket|[Bb]aloncesto|Jornada|semifinal
+Iberdrola;Iberdrola;
+Repsol;Repsol;
+Banco Santander;Banco Santander|Santander Bank|el Santander|El Santander;
+BBVA;BBVA;
+CaixaBank;CaixaBank;
+Inditex;Inditex|Zara;
+Telefónica;Telefónica|Telefonica;
+Meta Platforms;Meta Platforms|Meta;
+Alphabet;Alphabet|Google;
+Amazon;Amazon;Amazonas|rainforest|Prime Video
+Shell;Shell;

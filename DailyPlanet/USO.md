@@ -17,3 +17,9 @@ run.bat                     :: descarga + ingesta
 ```bat
 schtasks /Create /TN DailyPlanet /SC DAILY /ST 07:00 /TR "\"E:\Angel\_ARM\_IAs\GIT\PrivateTestingIA\DailyPlanet\run.bat\""
 ```
+
+## Historico y backtest
+
+- `backfill.py` descarga desde `BACKFILL_SINCE` (por defecto 2025-01-01) las fuentes de `data/web/Backfill.csv`; `run.bat` lo ejecuta tambien a diario en modo incremental.
+- Columnas extra: `source`, `lang`, `downloaded_at`, `modified_at`.
+- Para backtest: el historico se descargo a posteriori. Filtra por `published_at`, y ten en cuenta que el texto puede haberse editado despues (`modified_at`) y que las noticias borradas no estan.

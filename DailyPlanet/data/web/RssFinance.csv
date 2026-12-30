@@ -1,0 +1,26 @@
+exe;tags;scope;lang;host;rss_feed
+1;banca y macro;World;eng;https://www.ecb.europa.eu;https://www.ecb.europa.eu/rss/press.html
+1;banca y macro;World;eng;https://www.federalreserve.gov;https://www.federalreserve.gov/feeds/press_all.xml
+1;banca y macro;World;eng;https://www.bankofengland.co.uk;https://www.bankofengland.co.uk/rss/news
+1;banca y macro;World;eng;https://www.bis.org;https://www.bis.org/doclist/all_pressrels.rss
+1;banca;World;eng;https://www.bankingdive.com;https://www.bankingdive.com/feeds/news/
+1;banca;World;eng;https://www.finextra.com;https://www.finextra.com/rss/headlines.aspx
+1;mercados;World;esp;https://e00-expansion.uecdn.es/rss/mercados;https://e00-expansion.uecdn.es/rss/mercados.xml
+1;banca;World;esp;https://e00-expansion.uecdn.es/rss/banca;https://e00-expansion.uecdn.es/rss/empresas/banca.xml
+1;industria;World;esp;https://e00-expansion.uecdn.es/rss/industria;https://e00-expansion.uecdn.es/rss/empresas/industria.xml
+1;transporte;World;esp;https://e00-expansion.uecdn.es/rss/transporte;https://e00-expansion.uecdn.es/rss/empresas/transporte.xml
+1;mercados;World;esp;https://cincodias.elpais.com;https://feeds.elpais.com/mrss-s/pages/ep/site/cincodias.elpais.com/portada
+1;mercados;World;eng;https://www.cnbc.com/finance;https://www.cnbc.com/id/10000664/device/rss/rss.html
+1;mercados;World;eng;https://www.cnbc.com;https://www.cnbc.com/id/100003114/device/rss/rss.html
+1;mercados;World;eng;https://www.marketwatch.com;https://feeds.content.dowjones.io/public/rss/mw_topstories
+1;mercados;World;eng;https://www.investing.com;https://www.investing.com/rss/news.rss
+1;farma;World;eng;https://www.ema.europa.eu;https://www.ema.europa.eu/en/news.xml
+1;farma;World;eng;https://www.fda.gov;https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml
+1;materias primas;World;eng;https://www.world-grain.com;https://www.world-grain.com/rss/articles
+1;industria;World;eng;https://www.manufacturingdive.com;https://www.manufacturingdive.com/feeds/news/
+1;industria;World;eng;https://www.supplychaindive.com;https://www.supplychaindive.com/feeds/news/
+1;industria;World;esp;https://www.interempresas.net;https://www.interempresas.net/rss/
+1;consumo;World;eng;https://www.retaildive.com;https://www.retaildive.com/feeds/news/
+1;tecnologia;World;eng;https://www.theregister.com;https://www.theregister.com/headlines.atom
+1;tecnologia;World;eng;https://arstechnica.com;https://feeds.arstechnica.com/arstechnica/index
+1;turismo;World;esp;https://www.hosteltur.com;https://www.hosteltur.com/feed

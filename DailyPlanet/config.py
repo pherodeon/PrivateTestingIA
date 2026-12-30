@@ -8,7 +8,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 RSS_CSV = BASE_DIR / "data" / "web" / "RssFeeds.csv"
+RSS_EXTRA_CSV = BASE_DIR / "data" / "web" / "RssFinance.csv"  # no sale de data.xlsm
 WEB_CSV = BASE_DIR / "data" / "web" / "WebsiteTracker.csv"
+BACKFILL_CSV = BASE_DIR / "data" / "web" / "Backfill.csv"
+BACKFILL_SINCE = os.getenv("BACKFILL_SINCE") or "2025-01-01"
 RAW_DIR = Path(os.getenv("RAW_DIR") or BASE_DIR / "data" / "raw")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")

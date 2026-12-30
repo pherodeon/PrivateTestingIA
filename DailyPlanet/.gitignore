@@ -3,3 +3,5 @@ __pycache__/
 .env
 data/raw/
 logs/
+data/research_cache/
+research/reports/
