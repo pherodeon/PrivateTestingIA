@@ -22,6 +22,20 @@ uv run senti backup
 
 `study --open-holdout` abre el tramo posterior a `dev_end` una unica vez y exige puntuadores validados.
 
+## Acontecimientos
+
+`python -m senti.events.study` cruza el historico puntuado (2025 a junio de 2026) con las cotizaciones.
+Seguimiento hacia delante, sin sesgo de memoria del puntuador:
+
+```bash
+uv run python -m senti.events.forward fetch          # data/forward/pending.json
+# puntuar pending.json -> data/forward/scored.json (lo hace la tarea diaria de Hermes)
+uv run python -m senti.events.forward save <modelo>  # anade a events.jsonl
+uv run python -m senti.events.forward report         # tras unos meses
+```
+
+`data/` no esta en git: conviene copiar `data/forward/events.jsonl` de vez en cuando.
+
 ## Diferencias con la especificacion
 
 - El motor de noticias usa PostgreSQL, no SQLite.

@@ -7,6 +7,7 @@ import difflib
 import hashlib
 import json
 import random
+import re
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -21,6 +22,9 @@ from senti.events import collect
 
 DATA = config.ROOT / "data" / "forward"
 WINDOW = timedelta(hours=36)
+# avisos de bufetes, formularios y paginas automaticas: ocupan el hueco del dia sin ser noticia
+SPAM = re.compile(r"(?i)law firm|class action|investor deadline|is investigating|\bForm (4|8-?K)\b|ETFs investing|"
+                  r"earnings and revenue|put options|reports [\d.]+% interest")
 FIELDS = {"about": (True, False), "direction": (-1, 0, 1), "importance": (0, 1, 2, 3), "surprise": (0, 1, 2)}
 
 
@@ -41,6 +45,7 @@ def pick(company, items, seen, now, rng):
     pool = [i for i in items
             if now - datetime.fromisoformat(i["published"]) <= WINDOW and name in i["title"].lower()
             and collect.STRONG.search(i["title"]) and not collect.NOISE.search(i["title"])
+            and not SPAM.search(i["title"])
             and not repeated(i["title"], seen)]
     if not pool:
         return None
