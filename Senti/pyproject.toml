@@ -1,0 +1,31 @@
+[project]
+name = "senti"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pydantic", "typer", "httpx", "numpy", "pandas", "pyarrow", "statsmodels", "scikit-learn",
+  "plotly", "jinja2", "yfinance", "openpyxl", "psycopg2-binary", "pgvector", "pixeltable-pgserver",
+  "onnxruntime", "tokenizers", "huggingface-hub", "tzdata",
+]
+
+[project.optional-dependencies]
+export = ["torch", "transformers", "onnx", "onnxscript"]
+
+[dependency-groups]
+dev = ["pytest", "hypothesis", "ruff"]
+
+[project.scripts]
+senti = "senti.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["senti"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

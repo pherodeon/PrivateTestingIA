@@ -1,0 +1,25 @@
+# Fijado antes de mirar resultados. Un contraste principal por hipotesis: L frente a M.
+[data]
+start = "2025-01-01"
+dev_end = "2026-06-30"      # lo posterior es el tramo reservado: se abre una sola vez
+# Solo medios con historico desde 2025, para que la cobertura no cambie a mitad de muestra.
+sources = ["elperiodicodelaenergia.com", "pv-magazine.es", "movilidadelectrica.com", "smartgridsinfo.es", "energynews.es"]
+duplicate_cosine = 0.93
+duplicate_days = 5
+
+[equity]
+index = "^IBEX"
+estimation = 120
+gap = 10
+costs_bp = [5, 10, 20]
+
+[power]
+min_train = 180
+window = 365
+blackout_from = "2025-04-28"
+blackout_to = "2025-05-31"
+
+[placebo]
+shift_days = 28
+permutations = 1
+seed = 7

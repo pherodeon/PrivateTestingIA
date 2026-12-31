@@ -1,0 +1,12 @@
+[Unit]
+Description=Senti: puntuacion nocturna
+[Service]
+Type=oneshot
+WorkingDirectory=%h/PrivateTestingIA/Senti
+Environment=SENTI_DB=%h/senti/senti.db
+EnvironmentFile=-%h/senti/senti.env
+Nice=15
+MemoryMax=6G
+RuntimeMaxSec=4h
+ExecStart=%h/.local/bin/uv run senti score --scorer encoder
+ExecStartPost=%h/.local/bin/uv run senti backup

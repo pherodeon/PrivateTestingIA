@@ -1,0 +1,19 @@
+[encoder]
+repo = "bardsai/finance-sentiment-es-base"
+revision = "bf6d6ed483aff8831eacafd50b7fb0e0a3515af3"
+dir = "models/finance-sentiment-es-int8"
+batch = 16
+max_tokens = 256
+
+[llm]
+url = "http://127.0.0.1:8080"   # Beelink o PC con la 4060 Ti: solo cambia la URL
+model = "Qwen3.5-4B-Q4"
+timeout = 180
+
+[paths]
+db = "C:/databases/senti/senti.db"   # disco local, fuera de OneDrive
+news_project = "../DailyPlanet"
+
+[health]
+max_failed = 0.02
+max_hours_without_news = 24

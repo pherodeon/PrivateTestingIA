@@ -1,0 +1,7 @@
+[Unit]
+Description=Senti: puntuacion a las 01:00
+[Timer]
+OnCalendar=*-*-* 01:00
+Persistent=true
+[Install]
+WantedBy=timers.target

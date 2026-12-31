@@ -1,0 +1,65 @@
+# Universo estatico: revisar cuando cambie la composicion del sector.
+[[target]]
+id = "IBE"
+kind = "equity"
+name = "Iberdrola"
+ticker = "IBE.MC"
+aliases = ["Iberdrola"]
+
+[[target]]
+id = "ELE"
+kind = "equity"
+name = "Endesa"
+ticker = "ELE.MC"
+aliases = ["Endesa"]
+exclude = "Liga (Femenina )?Endesa|Super ?[Cc]opa|LF Endesa|ACB|[Bb]aloncesto|Jornada|semifinal"
+operable = false   # conflicto de interes: nunca entra en una senal operable
+
+[[target]]
+id = "REP"
+kind = "equity"
+name = "Repsol"
+ticker = "REP.MC"
+aliases = ["Repsol"]
+
+[[target]]
+id = "NTGY"
+kind = "equity"
+name = "Naturgy"
+ticker = "NTGY.MC"
+aliases = ["Naturgy"]
+
+[[target]]
+id = "ENG"
+kind = "equity"
+name = "Enagas"
+ticker = "ENG.MC"
+aliases = ["Enagas", "Enagás"]
+
+[[target]]
+id = "RED"
+kind = "equity"
+name = "Redeia"
+ticker = "RED.MC"
+aliases = ["Redeia", "Red Eléctrica"]
+
+[[target]]
+id = "SLR"
+kind = "equity"
+name = "Solaria"
+ticker = "SLR.MC"
+aliases = ["Solaria"]
+
+[[target]]
+id = "ANE"
+kind = "equity"
+name = "Acciona Energia"
+ticker = "ANE.MC"
+aliases = ["Acciona Energía", "Acciona Energia"]
+
+[[target]]
+id = "ES_POWER"
+kind = "power"
+name = "precio electrico diario de Espana"
+keywords = "(?i)electricidad|el[eé]ctric|\\bluz\\b|\\bgas\\b|nuclear|renovable|e[oó]lic|solar|fotovolt|hidr[aá]ulic|bater[ií]a|interconexi|\\bOMIE\\b|\\bpool\\b|demanda|apag[oó]n"
+region = "(?i)Espa[ñn]a|espa[ñn]ol|ib[eé]ric|peninsul|\\bOMIE\\b|Red El[eé]ctrica|\\bCNMC\\b"
